@@ -1,0 +1,19 @@
+{
+  "name": "hello-web",
+  "version": "0.1.0",
+  "description": "hello-web web app",
+  "author": "",
+  "license": "MIT",
+  "type": "module",
+  "main": "src/index.js",
+  "scripts": {
+    "start":  "node src/index.js",
+    "dev":    "node --watch src/index.js",
+    "build":  "node build.js",
+    "lint":   "eslint src/**/*.js",
+    "test":   "node --test"
+  },
+  "devDependencies": {
+    "esbuild": "^0.20.0"
+  }
+}

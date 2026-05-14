@@ -1,0 +1,56 @@
+// app.ctm — Full login app using .kfrm UI
+
+import "login.kfrm";
+
+// ── Authentication logic ──────────────────────────────────
+// Override the stub built-in so authenticate() actually works
+function authenticate(username, password) {
+    // In a real app, check against a database/API
+    if username == "admin" {
+        if password == "secret"
+            return 1;
+        end
+    end
+    return 0;
+}
+
+// ── Form handlers ─────────────────────────────────────────
+function handleLogin() {
+    var username = getValue("usernameInput");
+    var password = getValue("passwordInput");
+
+    if username == "" {
+        setValue("messageLabel", "Username cannot be empty");
+        return 0;
+    end
+
+    if authenticate(username, password) {
+        closeWindow();
+        showMainApp();
+    } else {
+        setValue("messageLabel", "Invalid credentials — try again");
+    }
+}
+
+function handleCancel() {
+    closeWindow();
+    print("Login cancelled.");
+}
+
+// Override showMainApp to load the real app screen
+function showMainApp() {
+    print("Welcome to CTM App!");
+    print("Loading main screen...");
+    // import "main.kfrm";
+    // var mainWin = createWindow("MainWindow");
+    // mainWin.show();
+}
+
+// ── Entry point ───────────────────────────────────────────
+function showLoginScreen() {
+    var window = createWindow("LoginWindow");
+    window.show();
+}
+
+// Boot
+showLoginScreen();

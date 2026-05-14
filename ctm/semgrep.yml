@@ -1,0 +1,13 @@
+# semgrep.yml — Semgrep project configuration
+# Place this in the root of your ctm-interpreter repo.
+# Run:  semgrep scan --config semgrep.yml .
+#
+# Semgrep uses the "generic" language for Pascal/FreePascal.
+# "generic" does text-level pattern matching — no AST — but it
+# is accurate enough for the security patterns below.
+
+rules: []   # rules live in .semgrep/*.yml — this file controls scan behaviour
+
+# ---- Path filters -------------------------------------------
+# semgrep respects .semgrepignore (gitignore syntax).
+# Create .semgrepignore to skip generated/third-party files.

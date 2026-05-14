@@ -1,0 +1,23 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build output
+dist/
+build/
+.next/
+.nuxt/
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# Cache
+.cache/
+.vite/
+.eslintcache
+
+# OS
+.DS_Store
+Thumbs.db

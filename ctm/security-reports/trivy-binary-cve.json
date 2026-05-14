@@ -1,0 +1,10 @@
+{
+  "SchemaVersion": 2,
+  "Trivy": {
+    "Version": "0.70.0"
+  },
+  "ReportID": "019dfd35-18af-7a07-9a78-02cc53b520b5",
+  "CreatedAt": "2026-05-06T13:13:28.623658021+01:00",
+  "ArtifactName": "/home/pedro/ringsce/ctm-interpreter/dist/kaytec-linux-amd64",
+  "ArtifactType": "filesystem"
+}

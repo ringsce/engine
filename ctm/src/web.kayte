@@ -1,0 +1,96 @@
+# ============================================================
+# web_demo.ctm — CTM Web DSL examples
+# ============================================================
+
+# ── 0. Check tools are installed ──────────────────────────
+print "=== Checking web toolchain ==="
+web.check tools
+print tools
+
+# ── 1. Vanilla JS project ─────────────────────────────────
+print "=== Scaffolding vanilla project ==="
+web.scaffold "vanilla" "hello-web"
+# Installs nothing yet — just writes files
+
+# ── 2. React SPA ────────────��─────────────────────────────
+print "=== Scaffolding React SPA ==="
+web.scaffold "react" "my-dashboard"
+# Change into that directory first:
+#   cd my-dashboard && npm install && npm run dev
+# Or drive it from CTM:
+file.mkdir "my-dashboard"
+web.install                 # runs npm install in CWD
+
+# ── 3. Vue 3 app ──────────────────────────────────────────
+print "=== Scaffolding Vue app ==="
+web.scaffold "vue" "my-vue-app"
+
+# ── 4. Express API server ─────────────────────────────────
+print "=== Scaffolding Express server on port 4000 ==="
+web.scaffold "express" "my-api" 4000
+# Adds src/server.js, src/routes/index.js, public/index.html
+
+# ── 5. HTMX + Alpine pages ────────────────────────────────
+web.scaffold "htmx"   "htmx-app"
+web.scaffold "alpine" "alpine-app"
+
+# ── 6. Granular file generation ───────────────────────────
+print "=== Writing individual files ==="
+
+web.page  "out/index.html" "My Site" "src/app.js" "style.css"
+web.spa   "out/app.html"   "My SPA"  "src/main.js" "style.css"
+web.css   "out/style.css"  "My Site"
+web.scss  "out/style.scss" "My Site"
+web.js    "out/src/app.js" "app"
+
+# ── 7. Components ─────────────────────────────────────────
+web.reactcomp "Button"
+web.reactcomp "NavBar"
+web.vuecomp   "UserCard"
+web.webcomp   "DarkToggle"
+
+# ── 8. Express routes ─────────────────────────────────────
+web.route "users"
+web.route "products"
+web.route "auth"
+
+# ── 9. Build tooling configs ──────────────────────────────
+web.esbuildconf "src/app.js" "dist/bundle.js" "esm"
+web.viteconf    "react"
+web.tsconfig
+web.tailwindconf
+web.postcssconf
+web.gitignore
+web.readme "My App" "A web app built with CTM"
+
+# ── 10. SCSS compilation ──────────────────────────────────
+print "=== Compiling SCSS ==="
+web.compilescss "out/style.scss" "out/style.css"        # expanded
+web.compilescss "out/style.scss" "out/style.min.css" 1  # compressed
+
+# ── 11. Bundling with esbuild ─────────────────────────────
+print "=== Bundling ==="
+web.bundle "out/src/app.js" "out/dist/bundle.esm.js" "esm" 0
+web.bundle "out/src/app.js" "out/dist/bundle.min.js" "esm" 1
+web.minify "out/src/app.js" "out/dist/app.min.js"
+
+# ── 12. npm package management ────────────────────────────
+print "=== npm ==="
+web.install "express" "cors" "helmet"
+web.install "esbuild" "--dev"
+web.uninstall "helmet"
+web.run "lint"
+web.build
+web.test
+
+# ── 13. Run npx commands ──────────────────────────────────
+web.npx "prettier" "--write" "src/**/*.js"
+web.npx "eslint"   "src"
+
+# ── 14. Serve static files ────────────────────────────────
+print "=== Starting dev server on port 4000 ==="
+web.serve 4000 "public"
+
+# ── 15. Tool versions ─────────────────────────────────────
+web.version v
+print v

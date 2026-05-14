@@ -1,0 +1,42 @@
+// login.kfrm — Kayte Form definition for the login screen
+
+Window LoginWindow {
+    title: "Login — CTM App"
+
+    Label titleLabel {
+        text:  "Please sign in"
+        x: 4   y: 1
+        color: cyan
+    }
+
+    Input usernameInput {
+        text:        "Username"
+        placeholder: "Enter username"
+        x: 4   y: 4   width: 28
+    }
+
+    Input passwordInput {
+        text:        "Password"
+        type:        password
+        placeholder: "Enter password"
+        x: 4   y: 7   width: 28
+    }
+
+    Button loginButton {
+        text:    " Login "
+        x: 4   y: 10
+        onClick: handleLogin
+    }
+
+    Button cancelButton {
+        text:    " Cancel "
+        x: 14  y: 10
+        onClick: handleCancel
+    }
+
+    Label messageLabel {
+        text:  ""
+        x: 4   y: 12
+        color: red
+    }
+}

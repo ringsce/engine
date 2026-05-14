@@ -1,0 +1,61 @@
+name: Release Source Archives
+
+on:
+  push:
+    tags:
+      - 'v*'
+  # Allow manual runs against an existing tag from the Actions tab
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag to package (e.g. v1.0.0)'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.inputs.tag || github.ref }}
+
+      - name: Resolve tag and names
+        id: vars
+        run: |
+          if [ -n "${{ github.event.inputs.tag }}" ]; then
+            TAG="${{ github.event.inputs.tag }}"
+          else
+            TAG="${GITHUB_REF#refs/tags/}"
+          fi
+          REPO="${GITHUB_REPOSITORY##*/}"
+          echo "tag=${TAG}"           >> "$GITHUB_OUTPUT"
+          echo "repo=${REPO}"         >> "$GITHUB_OUTPUT"
+          echo "prefix=${REPO}-${TAG#v}/" >> "$GITHUB_OUTPUT"
+          echo "base=${REPO}-${TAG#v}"   >> "$GITHUB_OUTPUT"
+
+      - name: Build source archives
+        run: |
+          TAG="${{ steps.vars.outputs.tag }}"
+          PREFIX="${{ steps.vars.outputs.prefix }}"
+          BASE="${{ steps.vars.outputs.base }}"
+
+          git archive --format=tar.gz --prefix="${PREFIX}" -o "${BASE}.tar.gz" "${TAG}"
+          git archive --format=zip    --prefix="${PREFIX}" -o "${BASE}.zip"    "${TAG}"
+
+          sha256sum "${BASE}.tar.gz" "${BASE}.zip" > "${BASE}.sha256"
+
+      - name: Create / update GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.vars.outputs.tag }}
+          name: ${{ steps.vars.outputs.tag }}
+          generate_release_notes: true
+          files: |
+            ${{ steps.vars.outputs.base }}.tar.gz
+            ${{ steps.vars.outputs.base }}.zip
+            ${{ steps.vars.outputs.base }}.sha256

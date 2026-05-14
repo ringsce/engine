@@ -1,0 +1,94 @@
+# ============================================================
+# build.xprj — kayte project build file
+# Read by: buildxprj (https://github.com/ringsce/ctm-interpreter)
+# ============================================================
+
+project MyApp {
+    version:     "1.0.0"
+    description: "My Kayte application"
+    author:      "Pedro"
+    entry:       "src/main.kayte"
+    interpreter: "kaytec"
+    output:      "bin/myapp"
+}
+
+# ---- Variables -----------------------------------------------
+# Expand with ${VARNAME} anywhere in run:/shell:/delete: values.
+# Environment variables are also expanded: ${HOME}, ${PATH}, etc.
+
+set KAYTEC  = "kaytec"
+set SRC     = "src"
+set TESTS   = "tests"
+set BIN     = "bin"
+set SCRIPTS = "scripts"
+
+# ---- Targets -------------------------------------------------
+
+target build {
+    description: "Run the project entry point"
+    run: "${KAYTEC} ${SRC}/main.kayte"
+}
+
+target run {
+    description: "Run with arguments"
+    depends: build
+    run: "${KAYTEC} ${SRC}/main.kayte"
+}
+
+target test {
+    description: "Run all test suites"
+    run: "${KAYTEC} ${TESTS}/run_tests.kayte"
+    run: "${KAYTEC} ${TESTS}/unit_tests.ctm"
+}
+
+target web {
+    description: "Scaffold and run the web demo"
+    run: "${KAYTEC} ${SRC}/web_demo.kayte"
+}
+
+target ui {
+    description: "Launch the login form UI"
+    run: "${KAYTEC} ${SRC}/app.kayte"
+}
+
+target lint {
+    description: "Check syntax of all source files"
+    shell: "find ${SRC} -name '*.kayte' -o -name '*.ctm' | xargs -I{} ${KAYTEC} --check {}"
+}
+
+target fmt {
+    description: "Format source files (stub)"
+    shell: "echo 'No formatter yet — coming soon'"
+}
+
+target clean {
+    description: "Remove build outputs"
+    delete: "${BIN}/"
+    delete: "build/"
+    delete: "dist/"
+}
+
+target package {
+    description: "Create a release .tar.gz"
+    depends: build
+    shell: "mkdir -p dist"
+    shell: "tar czf dist/${NAME}-${VERSION}-linux-amd64.tar.gz ${BIN}/ ${SRC}/ LICENSE README.md"
+    shell: "sha256sum dist/${NAME}-${VERSION}-linux-amd64.tar.gz"
+}
+
+target install {
+    description: "Install kaytec to /usr/local/bin"
+    shell: "sudo cp ${BIN}/${NAME} /usr/local/bin/${NAME}"
+    shell: "echo Installed ${NAME} v${VERSION} to /usr/local/bin/"
+}
+
+target docs {
+    description: "Generate documentation (stub)"
+    shell: "echo '${NAME} v${VERSION} — docs not yet configured'"
+}
+
+target ci {
+    description: "Full CI pipeline: test then package"
+    depends: test
+    depends: package
+}

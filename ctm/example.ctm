@@ -1,0 +1,71 @@
+# example.ctm — demonstration script for the plugin DSL system
+pull
+# ── Math plugin ────────────────────────────────────────────
+print "=== Math DSL ==="
+
+math.pi piVal
+print piVal
+
+math.sqrt 144 root
+print root
+
+math.pow 2 10 p
+print p
+
+math.clamp 250 0 100 clamped
+print clamped
+
+math.rand 1 6 dice
+print dice
+
+# ── String plugin ──────────────────────────────────────────
+print "=== String DSL ==="
+
+let greeting = "hello, world"
+
+str.upper greeting loud
+print loud
+
+str.len greeting n
+print n
+
+str.substr greeting 1 5 word
+print word
+
+str.replace greeting "world" "CTM" replaced
+print replaced
+
+str.reverse "racecar" rev
+print rev
+
+# ── File plugin ────────────────────────────────────────────
+print "=== File DSL ==="
+
+file.mkdir "output"
+file.write "output/demo.txt" "CTM is alive!"
+file.append "output/demo.txt" "Plugin DSLs work."
+file.exists "output/demo.txt" exists
+print exists
+
+file.read "output/demo.txt" contents
+print contents
+
+file.lines "output/demo.txt" lineCount
+print lineCount
+
+file.copy "output/demo.txt" "output/demo_backup.txt"
+file.delete "output/demo.txt"
+
+# ── Net plugin ─────────────────────────────────────────────
+print "=== Net DSL ==="
+
+net.get "https://httpbin.org/get" response
+str.len response responseLen
+print responseLen
+
+net.status code
+print code
+
+# ── Pull latest plugins ────────────────────────────────────
+print "=== Pulling latest plugins ==="
+pull

@@ -1,0 +1,31 @@
+# ============================================================
+# CTM Editor — build system
+# ============================================================
+# Requirements: fpc >= 3.2.0
+#
+# Usage:
+#   make           build ctmeditor binary
+#   make run       build and open example.ctm
+#   make clean     remove compiled output
+# ============================================================
+
+FPC     = fpc
+TARGET  = ctmeditor
+MAIN    = ctmeditor.lpr
+UNITS   = termutils.pas editorhl.pas
+EXAMPLE = example.ctm
+
+FPCFLAGS = -O2 -g -gl -Fu.
+
+.PHONY: all run clean
+
+all: $(TARGET)
+
+$(TARGET): $(MAIN) $(UNITS)
+	$(FPC) $(FPCFLAGS) -o$(TARGET) $(MAIN)
+
+run: $(TARGET)
+	./$(TARGET) $(EXAMPLE)
+
+clean:
+	rm -f $(TARGET) *.o *.ppu link.res

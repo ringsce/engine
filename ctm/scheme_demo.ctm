@@ -1,0 +1,81 @@
+# scheme_demo.ctm — demonstrate the embedded Scheme DSL
+
+print "=== Scheme VM inside CTM ==="
+
+# 1. Basic arithmetic expressions
+scheme.eval "(+ 1 2 3 4 5)" sum
+print sum                          # 15
+
+scheme.eval "(expt 2 16)" big
+print big                          # 65536
+
+# 2. Define a recursive function in Scheme, call from CTM
+scheme.eval "(define (factorial n) (if (<= n 1) 1 (* n (factorial (- n 1)))))"
+scheme.call "factorial" 10 fact10
+print fact10                       # 3628800
+
+# 3. Fibonacci with named let (tail-recursive)
+scheme.eval "
+  (define (fib n)
+    (let loop ((i n) (a 0) (b 1))
+      (if (= i 0) a
+          (loop (- i 1) b (+ a b)))))
+"
+scheme.call "fib" 30 fib30
+print fib30                        # 832040
+
+# 4. Push a CTM variable into Scheme, compute, pull back
+let radius = 7
+scheme.define "r" radius
+scheme.eval "(* 3.14159265358979 r r)" area
+print area                         # ~153.94
+
+# 5. List processing
+scheme.eval "(map (lambda (x) (* x x)) '(1 2 3 4 5))" squares
+print squares                      # (1 4 9 16 25)
+
+scheme.eval "(apply + '(10 20 30 40))" total
+print total                        # 100
+
+scheme.eval "(filter odd? '(1 2 3 4 5 6 7 8 9))"
+
+# 6. String manipulation in Scheme
+scheme.eval "(string-append \"Hello\" \", \" \"CTM World!\")" greeting
+print greeting
+
+scheme.eval "(string-upcase \"scheme inside ctm\")" loud
+print loud
+
+# 7. Higher-order functions
+scheme.eval "
+  (define (compose f g)
+    (lambda (x) (f (g x))))
+  (define add1 (lambda (x) (+ x 1)))
+  (define double (lambda (x) (* x 2)))
+  (define add1-then-double (compose double add1))
+  (add1-then-double 5)
+" composed_result
+print composed_result              # 12 = double(5+1)
+
+# 8. Quasiquote / template generation
+scheme.eval "
+  (let ((name \"CTM\") (version 1))
+    (quasiquote (system (unquote name) version (unquote version))))
+" template
+print template                     # (system CTM version 1)
+
+# 9. Accumulate results back to CTM and use them
+scheme.eval "(fold-right + 0 '(1 2 3 4 5 6 7 8 9 10))"
+
+# Using standard builtins
+scheme.eval "(length '(a b c d e))" list_len
+print list_len                     # 5
+
+scheme.eval "(reverse '(1 2 3 4 5))" rev_list
+print rev_list                     # (5 4 3 2 1)
+
+# 10. VM info
+scheme.version
+
+print "=== Done ==="
+pull
