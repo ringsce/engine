@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CONFIG>
+  <ProjectSession>
+    <Version Value="12"/>
+    <BuildModes Active="Default"/>
+    <Units>
+      <Unit>
+        <Filename Value="ekronccgdx10.lpr"/>
+        <IsPartOfProject Value="True"/>
+        <IsVisibleTab Value="True"/>
+        <CursorPos X="40" Y="17"/>
+        <UsageCount Value="20"/>
+        <Loaded Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="ccggame.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="CCGGame"/>
+        <EditorIndex Value="1"/>
+        <TopLine Value="657"/>
+        <CursorPos X="5" Y="690"/>
+        <UsageCount Value="20"/>
+        <Loaded Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="dx10renderer.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="DX10Renderer"/>
+        <EditorIndex Value="2"/>
+        <TopLine Value="867"/>
+        <CursorPos X="5" Y="900"/>
+        <UsageCount Value="20"/>
+        <Loaded Value="True"/>
+      </Unit>
+    </Units>
+    <JumpHistory HistoryIndex="1">
+      <Position>
+        <Filename Value="ekronccgdx10.lpr"/>
+        <Caret Line="368" Column="5" TopLine="335"/>
+      </Position>
+      <Position>
+        <Filename Value="ekronccgdx10.lpr"/>
+        <Caret Line="290" Column="20"/>
+      </Position>
+    </JumpHistory>
+    <RunParams>
+      <FormatVersion Value="2"/>
+      <Modes ActiveMode=""/>
+    </RunParams>
+  </ProjectSession>
+</CONFIG>

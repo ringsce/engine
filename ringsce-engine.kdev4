@@ -1,0 +1,82 @@
+[CMake]
+# ─────────────────────────────────────────────────────────────────────────────
+#  Build configurations
+#  KDevelop creates the build directories on first open.
+#  Switch between them via Build → Build Configuration.
+# ─────────────────────────────────────────────────────────────────────────────
+BuildDir\count=3
+
+BuildDir\1\Build Directory=%{sourceDir}/../build-debug
+BuildDir\1\Build Type=Debug
+BuildDir\1\Install Directory=/usr/local
+BuildDir\1\CMake Binary=/usr/bin/cmake
+BuildDir\1\Extra Arguments=-DCMAKE_BUILD_TYPE=Debug -DUSE_QT6=ON -DBUILD_TOOLS=ON -DBUILD_TOOL_DEBUGGER=ON -DUSE_SDL3=OFF -DBUILD_DEB=OFF -DDOWNLOAD_ANDROID_SDK=OFF -DQt6_DIR=/usr/lib/x86_64-linux-gnu/cmake/Qt6
+
+BuildDir\2\Build Directory=%{sourceDir}/../build-release
+BuildDir\2\Build Type=Release
+BuildDir\2\Install Directory=/usr/local
+BuildDir\2\CMake Binary=/usr/bin/cmake
+BuildDir\2\Extra Arguments=-DCMAKE_BUILD_TYPE=Release -DUSE_QT6=ON -DBUILD_TOOLS=ON -DBUILD_TOOL_DEBUGGER=ON -DUSE_SDL3=OFF -DBUILD_DEB=OFF -DDOWNLOAD_ANDROID_SDK=OFF -DQt6_DIR=/usr/lib/x86_64-linux-gnu/cmake/Qt6
+
+BuildDir\3\Build Directory=%{sourceDir}/../build-relwithdebinfo
+BuildDir\3\Build Type=RelWithDebInfo
+BuildDir\3\Install Directory=/usr/local
+BuildDir\3\CMake Binary=/usr/bin/cmake
+BuildDir\3\Extra Arguments=-DCMAKE_BUILD_TYPE=RelWithDebInfo -DUSE_QT6=ON -DBUILD_TOOLS=ON -DDOWNLOAD_ANDROID_SDK=OFF -DQt6_DIR=/usr/lib/x86_64-linux-gnu/cmake/Qt6
+
+Current Build Dir=1
+
+[General]
+Name=ringsce-engine
+ProjectManagerPlugin=KDevCMakeManager
+VersionControlPlugin=KDevGit
+
+[Project]
+Manager=KDevCMakeManager
+Name=ringsce-engine
+
+[Includes]
+# Header search paths for KDevelop's code completion and symbol index.
+# Adjust /usr/lib/x86_64-linux-gnu to /usr/lib/aarch64-linux-gnu on ARM64.
+directories=%{sourceDir}/src, %{sourceDir}/srv, %{sourceDir}/cmake, %{sourceDir}/tools/debugger, /usr/include/SDL2, /usr/include/vulkan, /usr/include/qt6, /usr/lib/x86_64-linux-gnu/qt6/include, /usr/include/x86_64-linux-gnu/qt6
+
+[Launch]
+Launch\1\Name=Valkyrie (Debug)
+Launch\1\type=nativeAppLauncher
+Launch\1\Executable=%{sourceDir}/../build-debug/Valkyrie
+Launch\1\Arguments=
+Launch\1\WorkingDirectory=%{sourceDir}
+Launch\1\EnvironmentGroup=GuixFree
+
+Launch\2\Name=Valkyrie (Release)
+Launch\2\type=nativeAppLauncher
+Launch\2\Executable=%{sourceDir}/../build-release/Valkyrie
+Launch\2\Arguments=
+Launch\2\WorkingDirectory=%{sourceDir}
+Launch\2\EnvironmentGroup=GuixFree
+
+Launch\3\Name=ValkyrieDebugger (Qt6 Tool)
+Launch\3\type=nativeAppLauncher
+Launch\3\Executable=%{sourceDir}/../build-debug/tools/debugger/ValkyrieDebugger
+Launch\3\Arguments=
+Launch\3\WorkingDirectory=%{sourceDir}/tools/debugger
+Launch\3\EnvironmentGroup=GuixFree
+
+Launch\count=3
+
+[LaunchConfigurations]
+Current Launch=1
+
+[EnvironmentGroup GuixFree]
+# Strips Guix from the environment so KDevelop's CMake invocations and run
+# targets use only system packages — mirrors the fix in CMakeLists.txt.
+Variables=Qt6_DIR=/usr/lib/x86_64-linux-gnu/cmake/Qt6, CMAKE_PREFIX_PATH=/usr/lib/x86_64-linux-gnu/cmake, VULKAN_SDK=/usr, SDL2DIR=/usr, PATH=/usr/local/bin\:/usr/bin\:/bin\:/usr/local/games\:/usr/games
+
+[Ignore]
+# These paths are never indexed by the file/symbol scanner.
+Patterns=build*/,build-debug/,build-release/,build-relwithdebinfo/,CMakeFiles/,CMakeCache.txt,.git/,.guix-profile/,/gnu/store,*.o,*.a,*.so,*.dylib,*.dll,moc_*.cpp,ui_*.h,qrc_*.cpp
+
+[CustomDefines]
+# Must match the defines in CMakeLists.txt for Linux AMD64 + Qt6.
+# KDevelop uses these for correct #ifdef resolution in the editor.
+defines=LINUX_AMD64_BUILD, USE_QT6, SDL_MAIN_HANDLED, VALKYRIE_TOOL_DEBUGGER

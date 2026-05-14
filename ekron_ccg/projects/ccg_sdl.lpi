@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CONFIG>
+  <ProjectOptions>
+    <Version Value="12"/>
+    <General>
+      <Flags>
+        <MainUnitHasCreateFormStatements Value="False"/>
+        <MainUnitHasTitleStatement Value="False"/>
+        <MainUnitHasScaledStatement Value="False"/>
+      </Flags>
+      <SessionStorage Value="InProjectDir"/>
+      <Title Value="ccg_sdl"/>
+      <UseAppBundle Value="False"/>
+      <ResourceType Value="res"/>
+    </General>
+    <BuildModes>
+      <Item Name="Default" Default="True"/>
+    </BuildModes>
+    <PublishOptions>
+      <Version Value="2"/>
+      <UseFileFilters Value="True"/>
+    </PublishOptions>
+    <RunParams>
+      <FormatVersion Value="2"/>
+    </RunParams>
+    <Units>
+      <Unit>
+        <Filename Value="ccg_sdl.lpr"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="gameinput.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="GameInput"/>
+      </Unit>
+      <Unit>
+        <Filename Value="gamerenderer.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="GameRenderer"/>
+      </Unit>
+      <Unit>
+        <Filename Value="sdleffects.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="SDLEffects"/>
+      </Unit>
+      <Unit>
+        <Filename Value="ekronmobileui.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="EkronMobileUI"/>
+      </Unit>
+      <Unit>
+        <Filename Value="ekroncombat.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="EkronCombat"/>
+      </Unit>
+      <Unit>
+        <Filename Value="ekrondice.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="EkronDice"/>
+      </Unit>
+    </Units>
+  </ProjectOptions>
+  <CompilerOptions>
+    <Version Value="11"/>
+    <Target>
+      <Filename Value="ccg_sdl"/>
+    </Target>
+    <SearchPaths>
+      <IncludeFiles Value="$(ProjOutDir)"/>
+      <UnitOutputDirectory Value="lib/$(TargetCPU)-$(TargetOS)"/>
+    </SearchPaths>
+    <Other>
+      <CustomOptions Value="-Fu/Users/pedro/Projects/ekron_ccg/tools/SDL2-for-Pascal/units
+-Fu/Users/pedro/Projects/ekron_ccg/tools/SDL3-for-Pascal/units
+-Fu~/fpcupdeluxe/lazarus/lcl/units/aarch64-darwin
+-Fu~/fpcupdeluxe/lazarus/lcl/units/aarch64-darwin/cocoa
+-Fl/opt/homebrew/lib"/>
+    </Other>
+  </CompilerOptions>
+  <Debugging>
+    <Exceptions>
+      <Item>
+        <Name Value="EAbort"/>
+      </Item>
+      <Item>
+        <Name Value="ECodetoolError"/>
+      </Item>
+      <Item>
+        <Name Value="EFOpenError"/>
+      </Item>
+    </Exceptions>
+  </Debugging>
+</CONFIG>

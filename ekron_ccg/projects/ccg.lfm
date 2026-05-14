@@ -1,0 +1,13 @@
+object frmBlackjack: TfrmBlackjack
+  Left = 300
+  Height = 550
+  Top = 200
+  Width = 800
+  Caption = 'Blackjack Game'
+  Color = clGreen
+  DoubleBuffered = True
+  ParentDoubleBuffered = False
+  Position = poScreenCenter
+  LCLVersion = '4.4.0.0'
+  OnPaint = FormPaint
+end
