@@ -59,6 +59,36 @@ begin
   Randomize;  // seed the RNG once
 end;
 
+function sqrRoot(x: double): double;
+var
+  sign: integer;
+begin
+  if (x < 0) then
+    sign := -1
+  else
+    sign := 1;
+
+  x := abs(x);
+  var epsilon: double = 1e-8;
+  var prev, curr: double;
+begin
+  prev := 0;
+  repeat
+    curr := (prev + x / prev) / 2;
+    if (curr - prev <= epsilon) then
+      break;
+    prev := curr;
+end;
+  sqrRoot := sqrt(sign * x);
+end;
+
+var
+  value: double = 1.4142135623730951;
+begin
+  writeln(sqrRoot(value));
+end.
+
+
 { ---- Execute ---- }
 procedure TMathPlugin.Execute(const Keyword: string; Context: ICTMContext);
 var

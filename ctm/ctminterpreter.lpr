@@ -11,6 +11,7 @@ program CTMInterpreter;
   stringplugin.pas   — str.*    DSL
   fileplugin.pas     — file.*   DSL
   netplugin.pas      — net.*    DSL
+  sysplugin.pas      — sys.*    DSL
   ctminterpreter.lpr — lexer, parser, context impl, main
 
   How plugins hook in
@@ -34,17 +35,17 @@ uses
   (* Plugin infrastructure *)
   CTMPluginAPI, PluginManager,
   (* Built-in plugins — add new units here to register them *)
-  MathPlugin, StringPlugin, FilePlugin, NetPlugin,
+  MathPlugin, StringPlugin, FilePlugin, NetPlugin, sysPlugin,
   (* UI form system *)
   KFrmPlugin,
   (* CLI editor — opened with  ctminterpreter :edit [file] *)
-  TermUtils, EditorHL, CTMEditorUnit;
+  TermUtils, EditorHL, CTMEditorUnit, dslSafety;
 
 (* ============================================================
   Lexer state (file-global so ICTMContext can reach it)
   ============================================================ *)
 const
-  PLUGINS_REPO_URL = 'https://codeberg.org/ringsce/plugins.git';
+  PLUGINS_REPO_URL = 'https://github.com/ringsce/plugins.git';
   PLUGINS_DIR      = 'plugins';
 
   NativeKeywords: array[0..19] of string = (

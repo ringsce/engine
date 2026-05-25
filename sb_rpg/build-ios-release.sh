@@ -34,6 +34,6 @@ cmake -G Xcode \
   ${OPENAL_PREFIX:+-DOPENAL_LIBRARY=$OPENAL_PREFIX/lib/libopenal.dylib} \
   ${OPENAL_PREFIX:+-DOPENAL_INCLUDE_DIR=$OPENAL_PREFIX/include} \
   -DCMAKE_POLICY_DEFAULT_CMP0142=NEW \
-  ../neo \
+  ../ \
   -Wno-dev
 

@@ -3,14 +3,37 @@
 //
 
 // ============================================================================
-// SDLWidget.cpp - Enhanced implementation
+// SDLWidget.cpp - Enhanced implementation + Dear ImGui overlay
 // ============================================================================
 
 #include "SDLWidget.h"
+#include <QApplication>          // for qApp
 #include <QWindow>
 #include <QResizeEvent>
 #include <QDebug>
 #include <stdexcept>
+
+#include "ui/ImGuiLayer.h"
+#include "ui/ImGuiLayer.cpp"
+
+#ifdef USE_IMGUI
+#include <QMouseEvent>
+#include <QWheelEvent>
+#include <QKeyEvent>
+
+namespace {
+// Map a Qt mouse button to ImGui's index convention (0=L, 1=R, 2=M).
+// Returns -1 for buttons ImGui does not track.
+int imguiMouseButton(Qt::MouseButton button) {
+    switch (button) {
+        case Qt::LeftButton:   return 0;
+        case Qt::RightButton:  return 1;
+        case Qt::MiddleButton: return 2;
+        default:               return -1;
+    }
+}
+} // namespace
+#endif
 
 SDLWidget::SDLWidget(QWidget *parent)
     : QWidget(parent)
@@ -18,6 +41,12 @@ SDLWidget::SDLWidget(QWidget *parent)
     setAttribute(Qt::WA_PaintOnScreen);
     setAttribute(Qt::WA_OpaquePaintEvent);
     setAttribute(Qt::WA_NoSystemBackground);
+
+#ifdef USE_IMGUI
+    // Needed for the ImGui overlay to receive input from Qt.
+    setFocusPolicy(Qt::StrongFocus);
+    setMouseTracking(true);
+#endif
 
     // Detect Anbernic device
     anbernicDevice = AnbernicDetector::detectDevice();
@@ -114,6 +143,13 @@ void SDLWidget::initializeSDL() {
         setupAnbernicControls();
     }
 
+#ifdef USE_IMGUI
+    // SDLRenderer2 build: ImGuiLayer takes the SDL_Renderer* as its context.
+    if (!imguiLayer.init(sdlWindow, renderer)) {
+        qWarning() << "[SDLWidget] ImGui init failed - continuing without overlay";
+    }
+#endif
+
     initialized = true;
 }
 
@@ -139,6 +175,12 @@ void SDLWidget::cleanupSDL() {
     if (updateTimer) {
         updateTimer->stop();
     }
+
+#ifdef USE_IMGUI
+    // ImGui's SDLRenderer2 backend holds `renderer`, so ImGui must be shut
+    // down BEFORE the renderer is destroyed below.
+    imguiLayer.shutdown();
+#endif
 
     if (gameController) {
         SDL_GameControllerClose(gameController);
@@ -178,6 +220,10 @@ void SDLWidget::updateSDL() {
 void SDLWidget::handleAnbernicInput() {
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
+#ifdef USE_IMGUI
+        // Let ImGui see every event first (controller nav, etc.).
+        imguiLayer.processEvent(event);
+#endif
         switch (event.type) {
             case SDL_QUIT:
                 qApp->quit();
@@ -206,7 +252,7 @@ void SDLWidget::handleAnbernicInput() {
 
             case SDL_CONTROLLERAXISMOTION:
                 // Handle analog stick movement
-                if (deviceInfo.hasAnalogSticks) {
+                if (deviceInfo.analogStickCount > 0) {
                     if (event.caxis.axis == SDL_CONTROLLER_AXIS_LEFTX ||
                         event.caxis.axis == SDL_CONTROLLER_AXIS_LEFTY) {
                         // Left stick movement
@@ -231,6 +277,12 @@ void SDLWidget::handleAnbernicInput() {
 }
 
 void SDLWidget::renderSDL() {
+#ifdef USE_IMGUI
+    // Start the ImGui frame (also draws the built-in debug overlay).
+    imguiLayer.beginFrame();
+    // Add engine inspector windows here: ImGui::Begin("...") ... ImGui::End()
+#endif
+
     // Clear screen
     SDL_SetRenderDrawColor(renderer, 20, 30, 40, 255);
     SDL_RenderClear(renderer);
@@ -259,5 +311,68 @@ void SDLWidget::renderSDL() {
         SDL_RenderFillRect(renderer, &rect);
     }
 
+#ifdef USE_IMGUI
+    // Composite the ImGui overlay on top - must follow the game draw and
+    // precede SDL_RenderPresent().
+    imguiLayer.endFrame();
+#endif
+
     SDL_RenderPresent(renderer);
 }
+
+#ifdef USE_IMGUI
+// ----------------------------------------------------------------------------
+// Qt input forwarding for ImGui.
+//
+// Qt owns the event loop for this embedded widget, so mouse input arrives as
+// Qt events rather than through SDL_PollEvent. Each handler forwards to ImGui,
+// then defers to the engine only when ImGui is not capturing the input - so a
+// click on a debug window does not also act on the game.
+// ----------------------------------------------------------------------------
+
+void SDLWidget::mouseMoveEvent(QMouseEvent *event) {
+    const qreal dpr = devicePixelRatioF();
+    imguiLayer.injectMousePos(static_cast<float>(event->position().x() * dpr),
+                              static_cast<float>(event->position().y() * dpr));
+    if (imguiLayer.wantCaptureMouse()) return;
+    // TODO: forward to the engine (camera drag / hover).
+    QWidget::mouseMoveEvent(event);
+}
+
+void SDLWidget::mousePressEvent(QMouseEvent *event) {
+    setFocus();   // ensure key events come here after a click
+    const int button = imguiMouseButton(event->button());
+    if (button >= 0) imguiLayer.injectMouseButton(button, true);
+    if (imguiLayer.wantCaptureMouse()) return;
+    // TODO: forward to the engine (select / interact).
+    QWidget::mousePressEvent(event);
+}
+
+void SDLWidget::mouseReleaseEvent(QMouseEvent *event) {
+    const int button = imguiMouseButton(event->button());
+    if (button >= 0) imguiLayer.injectMouseButton(button, false);
+    if (imguiLayer.wantCaptureMouse()) return;
+    // TODO: forward to the engine.
+    QWidget::mouseReleaseEvent(event);
+}
+
+void SDLWidget::wheelEvent(QWheelEvent *event) {
+    // Qt reports wheel motion in eighths of a degree; 120 units = one notch.
+    imguiLayer.injectMouseWheel(static_cast<float>(event->angleDelta().x()) / 120.0f,
+                                static_cast<float>(event->angleDelta().y()) / 120.0f);
+    if (imguiLayer.wantCaptureMouse()) return;
+    // TODO: forward to the engine (zoom).
+    QWidget::wheelEvent(event);
+}
+
+void SDLWidget::keyPressEvent(QKeyEvent *event) {
+    // F1 toggles the ImGui debug overlay.
+    if (event->key() == Qt::Key_F1) {
+        imguiLayer.toggleOverlay();
+        return;
+    }
+    if (imguiLayer.wantCaptureKeyboard()) return;
+    // TODO: forward to the engine (movement / actions).
+    QWidget::keyPressEvent(event);
+}
+#endif // USE_IMGUI

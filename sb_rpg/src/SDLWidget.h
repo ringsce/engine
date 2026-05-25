@@ -3,7 +3,7 @@
 //
 
 // ============================================================================
-// SDLWidget.h - Enhanced with Anbernic support
+// SDLWidget.h - Enhanced with Anbernic support + Dear ImGui overlay
 // ============================================================================
 
 #ifndef SDLWIDGET_H
@@ -13,6 +13,10 @@
 #include <QTimer>
 #include <SDL.h>
 #include "ANBERNIC_CONFIG.h"
+
+#ifdef USE_IMGUI
+#include "ImGuiLayer.h"          // provided by the `imgui` target's include dir
+#endif
 
 class SDLWidget : public QWidget {
     Q_OBJECT
@@ -30,6 +34,16 @@ protected:
     void showEvent(QShowEvent *event) override;
     void resizeEvent(QResizeEvent *event) override;
     QPaintEngine* paintEngine() const override { return nullptr; }
+
+#ifdef USE_IMGUI
+    // Qt owns the event loop, so mouse input is forwarded into ImGui here.
+    // (Controller input reaches ImGui through the SDL poll loop instead.)
+    void mouseMoveEvent(QMouseEvent *event) override;
+    void mousePressEvent(QMouseEvent *event) override;
+    void mouseReleaseEvent(QMouseEvent *event) override;
+    void wheelEvent(QWheelEvent *event) override;
+    void keyPressEvent(QKeyEvent *event) override;
+#endif
 
 private slots:
     void updateSDL();
@@ -50,6 +64,10 @@ private:
     AnbernicDevice anbernicDevice = AnbernicDevice::Unknown;
     AnbernicDeviceInfo deviceInfo;
     SDL_GameController *gameController = nullptr;
+
+#ifdef USE_IMGUI
+    ImGuiLayer imguiLayer;   // debug overlay; torn down explicitly in cleanupSDL()
+#endif
 };
 
 #endif // SDLWIDGET_H

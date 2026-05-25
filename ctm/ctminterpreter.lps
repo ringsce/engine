@@ -8,47 +8,42 @@
         <Filename Value="ctminterpreter.lpr"/>
         <IsPartOfProject Value="True"/>
         <UnitName Value="CTMInterpreter"/>
-        <IsVisibleTab Value="True"/>
-        <TopLine Value="26"/>
-        <CursorPos X="54" Y="44"/>
+        <TopLine Value="13"/>
+        <CursorPos X="62" Y="38"/>
         <UsageCount Value="212"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
         <Filename Value="cli.pas"/>
         <IsPartOfProject Value="True"/>
-        <EditorIndex Value="9"/>
+        <EditorIndex Value="-1"/>
         <CursorPos X="10"/>
         <UsageCount Value="203"/>
-        <Loaded Value="True"/>
       </Unit>
       <Unit>
         <Filename Value="githubreader.pas"/>
         <IsPartOfProject Value="True"/>
         <UnitName Value="GithubReader"/>
-        <EditorIndex Value="11"/>
+        <EditorIndex Value="-1"/>
         <TopLine Value="345"/>
         <CursorPos Y="370"/>
         <UsageCount Value="258"/>
-        <Loaded Value="True"/>
       </Unit>
       <Unit>
         <Filename Value="pascalscript.pas"/>
         <IsPartOfProject Value="True"/>
-        <EditorIndex Value="8"/>
-        <TopLine Value="70"/>
+        <EditorIndex Value="-1"/>
+        <TopLine Value="55"/>
         <CursorPos X="5" Y="88"/>
         <UsageCount Value="309"/>
-        <Loaded Value="True"/>
       </Unit>
       <Unit>
         <Filename Value="openai.pas"/>
         <IsPartOfProject Value="True"/>
-        <EditorIndex Value="7"/>
+        <EditorIndex Value="-1"/>
         <TopLine Value="205"/>
         <CursorPos X="20" Y="221"/>
         <UsageCount Value="301"/>
-        <Loaded Value="True"/>
       </Unit>
       <Unit>
         <Filename Value="kfrmplugin.pas"/>
@@ -57,10 +52,10 @@
         <HasResources Value="True"/>
         <ResourceBaseClass Value="Form"/>
         <UnitName Value="KFrmPlugin"/>
-        <EditorIndex Value="1"/>
+        <EditorIndex Value="2"/>
         <TopLine Value="910"/>
         <CursorPos X="5" Y="941"/>
-        <UsageCount Value="71"/>
+        <UsageCount Value="130"/>
         <Loaded Value="True"/>
         <LoadedDesigner Value="True"/>
       </Unit>
@@ -68,10 +63,38 @@
         <Filename Value="kfrmsynhighlighter.pas"/>
         <IsPartOfProject Value="True"/>
         <UnitName Value="KFrmSynHighlighter"/>
-        <EditorIndex Value="2"/>
-        <TopLine Value="35"/>
+        <EditorIndex Value="3"/>
+        <TopLine Value="42"/>
         <CursorPos X="15" Y="44"/>
-        <UsageCount Value="70"/>
+        <UsageCount Value="129"/>
+        <Loaded Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="sysscrtipt.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="sysScript"/>
+        <EditorIndex Value="-1"/>
+        <CursorPos X="12"/>
+        <UsageCount Value="79"/>
+      </Unit>
+      <Unit>
+        <Filename Value="sysplugin.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="sysPlugin"/>
+        <EditorIndex Value="7"/>
+        <TopLine Value="18"/>
+        <CursorPos Y="26"/>
+        <UsageCount Value="43"/>
+        <Loaded Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="dslsafety.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="dslSafety"/>
+        <EditorIndex Value="8"/>
+        <TopLine Value="165"/>
+        <CursorPos X="5" Y="198"/>
+        <UsageCount Value="20"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
@@ -79,120 +102,61 @@
         <EditorIndex Value="-1"/>
         <TopLine Value="62"/>
         <CursorPos X="19" Y="80"/>
-        <UsageCount Value="102"/>
+        <UsageCount Value="96"/>
       </Unit>
       <Unit>
         <Filename Value="ringsce.pas"/>
-        <EditorIndex Value="10"/>
+        <EditorIndex Value="-1"/>
         <TopLine Value="5"/>
         <CursorPos X="22" Y="22"/>
-        <UsageCount Value="107"/>
-        <Loaded Value="True"/>
+        <UsageCount Value="105"/>
       </Unit>
       <Unit>
         <Filename Value="editorhl.pas"/>
         <UnitName Value="EditorHL"/>
-        <EditorIndex Value="5"/>
+        <EditorIndex Value="6"/>
         <TopLine Value="426"/>
         <CursorPos X="5" Y="426"/>
-        <UsageCount Value="55"/>
+        <UsageCount Value="85"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
         <Filename Value="ctmeditorunit.pas"/>
         <UnitName Value="CTMEditorUnit"/>
-        <EditorIndex Value="6"/>
-        <TopLine Value="1169"/>
+        <EditorIndex Value="9"/>
+        <TopLine Value="1157"/>
         <CursorPos X="5" Y="1190"/>
-        <UsageCount Value="55"/>
+        <UsageCount Value="85"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
         <Filename Value="webplugin.pas"/>
         <UnitName Value="WebPlugin"/>
-        <EditorIndex Value="4"/>
-        <TopLine Value="772"/>
-        <CursorPos X="5" Y="790"/>
-        <UsageCount Value="55"/>
+        <EditorIndex Value="5"/>
+        <CursorPos X="13" Y="12"/>
+        <UsageCount Value="85"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
         <Filename Value="ctmpluginapi.pas"/>
         <UnitName Value="CTMPluginAPI"/>
-        <EditorIndex Value="3"/>
+        <EditorIndex Value="4"/>
         <CursorPos X="5"/>
-        <UsageCount Value="36"/>
+        <UsageCount Value="66"/>
+        <Loaded Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="mathplugin.pas"/>
+        <UnitName Value="MathPlugin"/>
+        <IsVisibleTab Value="True"/>
+        <EditorIndex Value="1"/>
+        <TopLine Value="57"/>
+        <CursorPos Y="90"/>
+        <UsageCount Value="10"/>
         <Loaded Value="True"/>
       </Unit>
     </Units>
     <JumpHistory HistoryIndex="29">
-      <Position>
-        <Filename Value="webplugin.pas"/>
-        <Caret Line="406" Column="5" TopLine="391"/>
-      </Position>
-      <Position>
-        <Filename Value="webplugin.pas"/>
-        <Caret Line="399" Column="5" TopLine="390"/>
-      </Position>
-      <Position>
-        <Filename Value="ctminterpreter.lpr"/>
-        <Caret Line="30" Column="63" TopLine="24"/>
-      </Position>
-      <Position>
-        <Filename Value="ctminterpreter.lpr"/>
-        <Caret Line="1049" TopLine="1032"/>
-      </Position>
-      <Position>
-        <Filename Value="ctminterpreter.lpr"/>
-        <Caret Line="434" Column="9" TopLine="426"/>
-      </Position>
-      <Position>
-        <Filename Value="ctminterpreter.lpr"/>
-        <Caret Line="1053" TopLine="1033"/>
-      </Position>
-      <Position>
-        <Filename Value="ctminterpreter.lpr"/>
-        <Caret Line="1054" TopLine="1037"/>
-      </Position>
-      <Position>
-        <Filename Value="ctminterpreter.lpr"/>
-        <Caret Line="1053" Column="26" TopLine="1036"/>
-      </Position>
-      <Position>
-        <Filename Value="ctminterpreter.lpr"/>
-        <Caret Line="1566" TopLine="1548"/>
-      </Position>
-      <Position>
-        <Filename Value="ctmpluginapi.pas"/>
-      </Position>
-      <Position>
-        <Filename Value="ctmpluginapi.pas"/>
-        <Caret Line="176" Column="23" TopLine="169"/>
-      </Position>
-      <Position>
-        <Filename Value="ctmpluginapi.pas"/>
-        <Caret Line="223" Column="5" TopLine="205"/>
-      </Position>
-      <Position>
-        <Filename Value="ctminterpreter.lpr"/>
-        <Caret Line="429" Column="25" TopLine="420"/>
-      </Position>
-      <Position>
-        <Filename Value="ctmpluginapi.pas"/>
-        <Caret Line="223" Column="5" TopLine="202"/>
-      </Position>
-      <Position>
-        <Filename Value="ctminterpreter.lpr"/>
-        <Caret Line="1766" TopLine="1745"/>
-      </Position>
-      <Position>
-        <Filename Value="ctminterpreter.lpr"/>
-        <Caret Line="2192" TopLine="2174"/>
-      </Position>
-      <Position>
-        <Filename Value="ctminterpreter.lpr"/>
-        <Caret Line="1187" Column="14" TopLine="1178"/>
-      </Position>
       <Position>
         <Filename Value="ctminterpreter.lpr"/>
         <Caret Line="1187" Column="14" TopLine="1178"/>
@@ -244,6 +208,74 @@
       <Position>
         <Filename Value="kfrmsynhighlighter.pas"/>
         <Caret Line="537" Column="5" TopLine="519"/>
+      </Position>
+      <Position>
+        <Filename Value="ctminterpreter.lpr"/>
+        <Caret Line="41" Column="39" TopLine="24"/>
+      </Position>
+      <Position>
+        <Filename Value="sysplugin.pas"/>
+        <Caret Line="56" TopLine="24"/>
+      </Position>
+      <Position>
+        <Filename Value="sysplugin.pas"/>
+        <Caret Line="57" Column="3" TopLine="24"/>
+      </Position>
+      <Position>
+        <Filename Value="sysplugin.pas"/>
+        <Caret Line="8"/>
+      </Position>
+      <Position>
+        <Filename Value="sysplugin.pas"/>
+        <Caret Line="27" Column="47"/>
+      </Position>
+      <Position>
+        <Filename Value="sysplugin.pas"/>
+        <Caret Line="127" TopLine="94"/>
+      </Position>
+      <Position>
+        <Filename Value="sysplugin.pas"/>
+        <Caret Line="3"/>
+      </Position>
+      <Position>
+        <Filename Value="sysplugin.pas"/>
+        <Caret Line="24" Column="3"/>
+      </Position>
+      <Position>
+        <Filename Value="sysplugin.pas"/>
+        <Caret Line="90" TopLine="58"/>
+      </Position>
+      <Position>
+        <Filename Value="sysplugin.pas"/>
+        <Caret Line="4"/>
+      </Position>
+      <Position>
+        <Filename Value="ctminterpreter.lpr"/>
+        <Caret Line="38" Column="62" TopLine="14"/>
+      </Position>
+      <Position>
+        <Filename Value="sysplugin.pas"/>
+        <Caret Line="8"/>
+      </Position>
+      <Position>
+        <Filename Value="sysplugin.pas"/>
+        <Caret Line="21" Column="53"/>
+      </Position>
+      <Position>
+        <Filename Value="sysplugin.pas"/>
+        <Caret Line="327" TopLine="313"/>
+      </Position>
+      <Position>
+        <Filename Value="sysplugin.pas"/>
+        <Caret Line="41" TopLine="8"/>
+      </Position>
+      <Position>
+        <Filename Value="ctminterpreter.lpr"/>
+        <Caret Line="38" Column="62" TopLine="14"/>
+      </Position>
+      <Position>
+        <Filename Value="sysplugin.pas"/>
+        <Caret Line="170" Column="26" TopLine="142"/>
       </Position>
     </JumpHistory>
     <RunParams>

@@ -248,7 +248,6 @@ option(USE_PRECOMPILED_HEADERS "Use precompiled headers"                       O
 option(OPENAL                  "Use OpenAL soft instead of XAudio2"            OFF)
 option(FFMPEG                  "Use FFMPEG to render Bink videos"              OFF)
 option(BINKDEC                 "Use libbinkdec to render Bink videos"          ON)
-option(USE_MoltenVK            "Use MoltenVK on macOS"                        OFF)
 option(ONATIVE                 "Optimize for the host CPU"                     ON)
 option(WINDOWS10               "Build for Windows 10+"                        ON)
 option(USE_SYSTEM_ZLIB         "Use system zlib"                               OFF)
@@ -258,6 +257,7 @@ option(USE_KCC                 "Use Kayte C Compiler for game scripts"        OF
 option(USE_QT6                 "Use Qt6 GUI framework"                        ON)
 option(BUILD_TOOLS             "Build developer tools"                         ON)
 option(BUILD_TOOL_DEBUGGER     "Build the Kayte script debugger"              ON)
+option(BUILD_TOOL_INSTALLER    "Build the Qt6 cross-compile installer GUI"    ON)
 option(BUILD_DEB               "Build a .deb package (requires Debian 12+)"  OFF)
 
 # ============================================================================
@@ -292,10 +292,6 @@ if(UNIX AND NOT APPLE)
             endif()
         endif()
     endif()
-endif()
-
-if(USE_MoltenVK AND IS_MACOS)
-    add_definitions(-DUSE_MOLTENVK)
 endif()
 
 # ── Qt6 ───────────────────────────────────────────────────────────────────────
@@ -646,49 +642,11 @@ elseif(WIN32)
     endif()
 
 elseif(IS_MACOS AND APPLE)
-    if(USE_MoltenVK)
-        # Search order: Vulkan SDK env var → Homebrew (Apple Silicon) →
-        #               Homebrew (Intel) → /usr/local → vendor tree in-source
-        find_library(MOLTENVK_LIB
-            NAMES MoltenVK libMoltenVK
-            HINTS
-                "$ENV{VULKAN_SDK}/lib"
-                "/opt/homebrew/lib"
-                "/usr/local/lib"
-                "${SBRPG_DIR}/vendor/MoltenVK/lib"
-            DOC "MoltenVK library (Vulkan-over-Metal, macOS only)"
-        )
-        find_path(MOLTENVK_INCLUDE_DIR
-            NAMES MoltenVK/mvk_vulkan.h vulkan/vulkan.h
-            HINTS
-                "$ENV{VULKAN_SDK}/include"
-                "/opt/homebrew/include"
-                "/usr/local/include"
-                "${SBRPG_DIR}/vendor/MoltenVK/include"
-            DOC "MoltenVK include directory"
-        )
-        if(MOLTENVK_LIB)
-            include_directories(${MOLTENVK_INCLUDE_DIR})
-            list(APPEND EXTRA_LIBS ${MOLTENVK_LIB})
-            message(STATUS "[sb_rpg] MoltenVK library : ${MOLTENVK_LIB}")
-            if(MOLTENVK_INCLUDE_DIR)
-                message(STATUS "[sb_rpg] MoltenVK include : ${MOLTENVK_INCLUDE_DIR}")
-            else()
-                message(STATUS "[sb_rpg] MoltenVK include : not found (library-only)")
-            endif()
-        else()
-            message(FATAL_ERROR
-                "[sb_rpg] MoltenVK not found (USE_MoltenVK=ON).\n"
-                "Install options:\n"
-                "  brew install molten-vk\n"
-                "  Download the Vulkan SDK: https://vulkan.lunarg.com\n"
-                "Or disable with: -DUSE_MoltenVK=OFF  (falls back to system Vulkan)")
-        endif()
-    else()
-        find_package(Vulkan REQUIRED)
-        include_directories(${Vulkan_INCLUDE_DIR})
-        list(APPEND EXTRA_LIBS ${Vulkan_LIBRARIES})
-    endif()
+    # ── macOS ─────────────────────────────────────────────────────────────────
+    # Vulkan/MoltenVK removed: this engine renders via SDL_Renderer (Metal-
+    # backed on macOS), so no Vulkan loader is linked. The Apple frameworks
+    # below (Metal/MetalKit/Foundation/QuartzCore) are what SDL's Metal
+    # renderer needs.
 
     # ── Apple frameworks (macOS only — Linux/Windows never reach this block) ──
     # Explicitly search the SDK sysroot so find_library works with any Xcode
@@ -736,10 +694,7 @@ elseif(IS_MACOS AND APPLE)
 
 elseif(IS_LINUX_AMD64 AND UNIX AND NOT APPLE)
     # ── Linux x86_64 ──────────────────────────────────────────────────────────
-    find_package(Vulkan REQUIRED)
-    include_directories(${Vulkan_INCLUDE_DIR})
-    list(APPEND EXTRA_LIBS ${Vulkan_LIBRARIES})
-
+    # Vulkan removed: rendering goes through SDL_Renderer (OpenGL-backed).
     find_package(Threads REQUIRED)
     list(APPEND EXTRA_LIBS Threads::Threads)
 
@@ -752,14 +707,11 @@ elseif(IS_LINUX_AMD64 AND UNIX AND NOT APPLE)
     include_directories(${CURL_INCLUDE_DIRS})
     list(APPEND EXTRA_LIBS CURL::libcurl)
 
-    message(STATUS "[sb_rpg] Linux AMD64  : Vulkan + X11 + libcurl ${CURL_VERSION_STRING}")
+    message(STATUS "[sb_rpg] Linux AMD64  : X11 + libcurl ${CURL_VERSION_STRING}")
 
 elseif(IS_LINUX_ARM64 AND UNIX AND NOT APPLE)
     # ── Linux aarch64 ─────────────────────────────────────────────────────────
-    find_package(Vulkan REQUIRED)
-    include_directories(${Vulkan_INCLUDE_DIR})
-    list(APPEND EXTRA_LIBS ${Vulkan_LIBRARIES})
-
+    # Vulkan removed: rendering goes through SDL_Renderer (OpenGL/GLES-backed).
     find_package(Threads REQUIRED)
     list(APPEND EXTRA_LIBS Threads::Threads)
 
@@ -773,17 +725,14 @@ elseif(IS_LINUX_ARM64 AND UNIX AND NOT APPLE)
     if(X11_FOUND)
         include_directories(${X11_INCLUDE_DIR})
         list(APPEND EXTRA_LIBS ${X11_LIBRARIES})
-        message(STATUS "[sb_rpg] Linux aarch64 : Vulkan + X11 + libcurl ${CURL_VERSION_STRING}")
+        message(STATUS "[sb_rpg] Linux aarch64 : X11 + libcurl ${CURL_VERSION_STRING}")
     else()
-        message(STATUS "[sb_rpg] Linux aarch64 : Vulkan (no X11) + libcurl ${CURL_VERSION_STRING}")
+        message(STATUS "[sb_rpg] Linux aarch64 : no X11 + libcurl ${CURL_VERSION_STRING}")
     endif()
 
 elseif(IS_ANBERNIC AND UNIX AND NOT APPLE)
     # ── Anbernic handheld (Rockchip / Linux ARM64) ────────────────────────────
-    find_package(Vulkan REQUIRED)
-    include_directories(${Vulkan_INCLUDE_DIR})
-    list(APPEND EXTRA_LIBS ${Vulkan_LIBRARIES})
-
+    # Vulkan removed: rendering goes through SDL_Renderer on Mali/OpenGLES2.
     find_package(Threads REQUIRED)
     list(APPEND EXTRA_LIBS Threads::Threads)
 
@@ -798,7 +747,7 @@ elseif(IS_ANBERNIC AND UNIX AND NOT APPLE)
         list(APPEND EXTRA_LIBS ${OPENGLES2_LIBRARIES})
     endif()
 
-    message(STATUS "[sb_rpg] Anbernic     : Vulkan + Mali/OpenGLES2")
+    message(STATUS "[sb_rpg] Anbernic     : Mali/OpenGLES2")
 
 endif() # platform-specific libraries
 
@@ -1111,6 +1060,23 @@ if(BUILD_TOOLS AND QT6_ENABLED AND BUILD_TOOL_DEBUGGER)
     endif()
 endif()
 
+# Qt6 cross-compile installer GUI — a standalone tool with its own
+# CMakeLists.txt (separate project()), pulled in here as a subdirectory.
+# An explicit binary dir is required because the source path is outside the
+# current build tree layout.
+if(BUILD_TOOLS AND QT6_ENABLED AND BUILD_TOOL_INSTALLER)
+    if(EXISTS "${SBRPG_DIR}/tools/qt6-installer-gui/CMakeLists.txt")
+        add_subdirectory(
+            "${SBRPG_DIR}/tools/qt6-installer-gui"
+            "${SBRPG_BINARY_DIR}/tools/qt6-installer-gui")
+        message(STATUS "[sb_rpg] Tool: Qt6 installer GUI enabled")
+    else()
+        message(WARNING
+            "[sb_rpg] qt6-installer-gui/CMakeLists.txt not found — skipping. "
+            "Expected: ${SBRPG_DIR}/qt6-installer-gui/CMakeLists.txt")
+    endif()
+endif()
+
 # ============================================================================
 # .deb package (Debian 12+ / Bookworm only)
 # ============================================================================
@@ -1145,7 +1111,7 @@ if(BUILD_DEB)
         set(CPACK_DEBIAN_PACKAGE_SECTION           "games")
         set(CPACK_DEBIAN_PACKAGE_PRIORITY          "optional")
         set(CPACK_DEBIAN_PACKAGE_DEPENDS
-            "libsdl2-2.0-0 (>= 2.0.0), libvulkan1, libx11-6")
+            "libsdl2-2.0-0 (>= 2.0.0), libx11-6")
         if(QT6_ENABLED)
             string(APPEND CPACK_DEBIAN_PACKAGE_DEPENDS
                 ", libqt6core6t64 | libqt6core6, libqt6gui6, libqt6widgets6t64 | libqt6widgets6")
@@ -1165,6 +1131,135 @@ if(BUILD_DEB)
         message(STATUS "[sb_rpg] .deb  depends : ${CPACK_DEBIAN_PACKAGE_DEPENDS}")
         message(STATUS "[sb_rpg] .deb  build   : cmake --build . && cpack -G DEB")
     endif()
+endif()
+
+# ============================================================================
+# Dear ImGui  (debug / editor overlay)
+# ============================================================================
+# ImGui has no install/package model — it is vendored. Add it as a submodule:
+#   git submodule add https://github.com/ocornut/imgui.git sb_rpg/vendor/imgui
+#
+# It is compiled into a small STATIC library that ${APP_NAME} links against.
+# The renderer backend is a cache variable, NOT hardcoded, because this engine
+# can render through more than one graphics API across platforms.
+# Pick the one that matches what SDLWidget actually renders with:
+#   cmake -DIMGUI_RENDERER=sdlrenderer2 ..   # SDL_Renderer 2D  (default — what
+#                                            #   the shipped SDLWidget uses)
+#   cmake -DIMGUI_RENDERER=opengl3      ..   # SDL + OpenGL / OpenGL ES
+# Disable entirely with -DUSE_IMGUI=OFF.
+# ─────────────────────────────────────────────────────────────────────────────
+option(USE_IMGUI "Build the Dear ImGui debug overlay" ON)
+
+set(IMGUI_RENDERER "sdlrenderer2" CACHE STRING
+    "ImGui renderer backend: opengl3 | sdlrenderer2")
+set_property(CACHE IMGUI_RENDERER PROPERTY STRINGS opengl3 sdlrenderer2)
+
+# Use SBRPG_DIR (= CMAKE_CURRENT_SOURCE_DIR) — see header note, NOT CMAKE_SOURCE_DIR
+set(IMGUI_DIR "${SBRPG_DIR}/vendor/imgui")
+set(_IMGUI_SUMMARY "OFF")
+
+if(USE_IMGUI AND NOT EXISTS "${IMGUI_DIR}/imgui.cpp")
+    message(WARNING
+        "[sb_rpg] USE_IMGUI=ON but ${IMGUI_DIR} is empty.\n"
+        "  Run: git submodule update --init sb_rpg/vendor/imgui\n"
+        "  Continuing without ImGui.")
+    set(USE_IMGUI OFF)
+endif()
+
+if(USE_IMGUI)
+    # ── SDL platform backend — match the SDL version this build settled on ───
+    if(USE_SDL3)
+        set(_IMGUI_PLATFORM_BACKEND "imgui_impl_sdl3")
+    else()
+        set(_IMGUI_PLATFORM_BACKEND "imgui_impl_sdl2")
+    endif()
+
+    # ── Renderer backend — selected via the IMGUI_RENDERER cache variable ────
+    if(IMGUI_RENDERER STREQUAL "sdlrenderer2")
+        set(_IMGUI_RENDER_BACKEND "imgui_impl_sdlrenderer2")
+    elseif(IMGUI_RENDERER STREQUAL "opengl3")
+        set(_IMGUI_RENDER_BACKEND "imgui_impl_opengl3")
+    else()
+        message(FATAL_ERROR
+            "[sb_rpg] IMGUI_RENDERER='${IMGUI_RENDERER}' is not supported.\n"
+            "Valid values: sdlrenderer2 | opengl3\n"
+            "(The Vulkan backend was removed — this engine has no Vulkan code.)")
+    endif()
+
+    set(_IMGUI_BACKEND_SRC
+        "${IMGUI_DIR}/backends/${_IMGUI_PLATFORM_BACKEND}.cpp"
+        "${IMGUI_DIR}/backends/${_IMGUI_RENDER_BACKEND}.cpp")
+
+    # Engine-side glue: ImGuiLayer is pure SDL + ImGui (no Qt), so it is
+    # compiled into the imgui library itself. SDLWidget links imgui and picks
+    # up ImGuiLayer.h transitively via the PUBLIC include dir below.
+    # This MUST exist when USE_IMGUI is ON: SDLWidget.cpp references ImGuiLayer
+    # unconditionally under #ifdef USE_IMGUI, so a missing .cpp would compile
+    # but fail at link time with "Undefined symbols ... ImGuiLayer::...".
+    set(_IMGUI_GLUE_SRC "${SBRPG_DIR}/src/ui/ImGuiLayer.cpp")
+    if(NOT EXISTS "${_IMGUI_GLUE_SRC}")
+        message(FATAL_ERROR
+            "[sb_rpg] USE_IMGUI=ON but the ImGuiLayer glue is missing:\n"
+            "  ${_IMGUI_GLUE_SRC}\n"
+            "Add src/ui/ImGuiLayer.{h,cpp} (next to src/SDLWidget.cpp), or\n"
+            "configure with -DUSE_IMGUI=OFF to build without the overlay.")
+    endif()
+    if(NOT EXISTS "${SBRPG_DIR}/src/ui/ImGuiLayer.h")
+        message(FATAL_ERROR
+            "[sb_rpg] USE_IMGUI=ON but src/ui/ImGuiLayer.h is missing.")
+    endif()
+
+    foreach(_f IN LISTS _IMGUI_BACKEND_SRC)
+        if(NOT EXISTS "${_f}")
+            message(FATAL_ERROR
+                "[sb_rpg] ImGui backend file missing:\n  ${_f}\n"
+                "  Update the imgui submodule, or change -DIMGUI_RENDERER.")
+        endif()
+    endforeach()
+
+    add_library(imgui STATIC
+        "${IMGUI_DIR}/imgui.cpp"
+        "${IMGUI_DIR}/imgui_draw.cpp"
+        "${IMGUI_DIR}/imgui_tables.cpp"
+        "${IMGUI_DIR}/imgui_widgets.cpp"
+        "${IMGUI_DIR}/imgui_demo.cpp"
+        ${_IMGUI_BACKEND_SRC}
+        ${_IMGUI_GLUE_SRC})
+
+    target_include_directories(imgui PUBLIC
+        "${IMGUI_DIR}"
+        "${IMGUI_DIR}/backends"
+        "${SBRPG_DIR}/src/ui")
+
+    target_compile_features(imgui PUBLIC cxx_std_17)
+
+    # Tell ImGuiLayer.cpp which renderer backend was selected, e.g.
+    # IMGUI_RENDERER=opengl3 -> IMGUI_RENDERER_OPENGL3. PUBLIC so the define
+    # also reaches any engine code that includes ImGuiLayer.h.
+    string(TOUPPER "${IMGUI_RENDERER}" _IMGUI_RENDERER_UC)
+    target_compile_definitions(imgui PUBLIC "IMGUI_RENDERER_${_IMGUI_RENDERER_UC}")
+
+    # ImGui's SDL backend needs SDL *headers* at compile time; SDL symbols are
+    # resolved when ${APP_NAME} links its own SDL via EXTRA_LIBS. Link the SDL
+    # target when one exists (it carries the include dirs); otherwise fall back
+    # to the include-dir variables that find_package populated.
+    if(TARGET SDL3::SDL3)
+        target_link_libraries(imgui PUBLIC SDL3::SDL3)
+    elseif(TARGET SDL2::SDL2)
+        target_link_libraries(imgui PUBLIC SDL2::SDL2)
+    elseif(TARGET SDL2-static)
+        target_link_libraries(imgui PUBLIC SDL2-static)
+    else()
+        target_include_directories(imgui PRIVATE
+            ${SDL2_INCLUDE_DIRS} ${SDL3_INCLUDE_DIRS})
+    endif()
+
+    # ${APP_NAME} is guaranteed to exist by here (created per-platform above)
+    target_link_libraries(${APP_NAME} PRIVATE imgui)
+    target_compile_definitions(${APP_NAME} PRIVATE USE_IMGUI)
+
+    set(_IMGUI_SUMMARY "${_IMGUI_PLATFORM_BACKEND} + ${_IMGUI_RENDER_BACKEND}")
+    message(STATUS "[sb_rpg] ImGui enabled — ${_IMGUI_SUMMARY}")
 endif()
 
 # ============================================================================
@@ -1192,19 +1287,12 @@ elseif(IS_LINUX_ARM64 AND UNIX AND NOT APPLE)
 elseif(IS_ANBERNIC AND UNIX AND NOT APPLE)
     message(STATUS "[sb_rpg]  OS       : Anbernic  (Linux ARM64 / Rockchip)")
 endif()
-# Apple Metal / MoltenVK
+# Apple Metal
 if(IS_MACOS OR IS_IOS)
     if(METAL_FRAMEWORK)
         message(STATUS "[sb_rpg]  Metal    : ${METAL_FRAMEWORK}")
     else()
         message(STATUS "[sb_rpg]  Metal    : NOT FOUND")
-    endif()
-endif()
-if(IS_MACOS AND APPLE)
-    if(MOLTENVK_LIB)
-        message(STATUS "[sb_rpg]  MoltenVK : ${MOLTENVK_LIB}")
-    else()
-        message(STATUS "[sb_rpg]  MoltenVK : not found  (USE_MoltenVK=${USE_MoltenVK})")
     endif()
 endif()
 # Debian / .deb
@@ -1218,6 +1306,12 @@ if(IS_DEBIAN)
         message(STATUS "[sb_rpg]  .deb     : OFF  (enable with -DBUILD_DEB=ON)")
     endif()
 endif()
+
+message(STATUS "[sb_rpg]  ImGui    : ${_IMGUI_SUMMARY}")
 message(STATUS "[sb_rpg]  Tools    : ${BUILD_TOOLS}")
+if(BUILD_TOOLS)
+    message(STATUS "[sb_rpg]   - debugger  : ${BUILD_TOOL_DEBUGGER}")
+    message(STATUS "[sb_rpg]   - installer : ${BUILD_TOOL_INSTALLER}")
+endif()
 message(STATUS "[sb_rpg] ─────────────────────────────────────────")
 message(STATUS "")

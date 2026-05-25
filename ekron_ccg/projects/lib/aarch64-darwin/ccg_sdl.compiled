@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CONFIG>
+  <Compiler Value="/usr/local/bin/fpc" Date="1738532124"/>
+  <Params Value="-MObjFPC -Scghi -O1 -gw2 -gl -l -vewnhibq -Fi/Users/pedro/Projects/engine/ekron_ccg/projects/lib/aarch64-darwin -Fu/Users/pedro/Projects/engine/ekron_ccg/projects/ -FU/Users/pedro/Projects/engine/ekron_ccg/projects/lib/aarch64-darwin/ -FE/Users/pedro/Projects/engine/ekron_ccg/projects/ -o/Users/pedro/Projects/engine/ekron_ccg/projects/ccg_sdl -Fu/Users/pedro/Projects/ekron_ccg/tools/SDL2-for-Pascal/units -Fu/Users/pedro/Projects/ekron_ccg/tools/SDL3-for-Pascal/units -Fu~/fpcupdeluxe/lazarus/lcl/units/aarch64-darwin -Fu~/fpcupdeluxe/lazarus/lcl/units/aarch64-darwin/cocoa -Fl/opt/homebrew/lib -Fu/Applications/lazarus//fpc/3.2.4/units/aarch64-darwin/fcl-hash -WM11.0 ccg_sdl.lpr"/>
+</CONFIG>

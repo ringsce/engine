@@ -55,6 +55,7 @@
         <Filename Value="kfrmplugin.pas"/>
         <IsPartOfProject Value="True"/>
         <ComponentName Value="Form1"/>
+        <HasResources Value="True"/>
         <ResourceBaseClass Value="Form"/>
         <UnitName Value="KFrmPlugin"/>
       </Unit>
@@ -62,6 +63,21 @@
         <Filename Value="kfrmsynhighlighter.pas"/>
         <IsPartOfProject Value="True"/>
         <UnitName Value="KFrmSynHighlighter"/>
+      </Unit>
+      <Unit>
+        <Filename Value="sysscrtipt.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="sysScript"/>
+      </Unit>
+      <Unit>
+        <Filename Value="sysplugin.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="sysPlugin"/>
+      </Unit>
+      <Unit>
+        <Filename Value="dslsafety.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="dslSafety"/>
       </Unit>
     </Units>
   </ProjectOptions>

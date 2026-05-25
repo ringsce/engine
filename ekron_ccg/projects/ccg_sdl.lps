@@ -7,10 +7,8 @@
       <Unit>
         <Filename Value="ccg_sdl.lpr"/>
         <IsPartOfProject Value="True"/>
-        <IsVisibleTab Value="True"/>
         <EditorIndex Value="5"/>
-        <TopLine Value="4"/>
-        <CursorPos X="3" Y="14"/>
+        <CursorPos X="4" Y="2"/>
         <UsageCount Value="228"/>
         <Loaded Value="True"/>
       </Unit>
@@ -46,9 +44,9 @@
         <Filename Value="ekronmobileui.pas"/>
         <IsPartOfProject Value="True"/>
         <UnitName Value="EkronMobileUI"/>
-        <EditorIndex Value="6"/>
+        <EditorIndex Value="11"/>
         <TopLine Value="609"/>
-        <CursorPos X="23" Y="643"/>
+        <CursorPos X="5" Y="643"/>
         <UsageCount Value="228"/>
         <Loaded Value="True"/>
       </Unit>
@@ -56,7 +54,7 @@
         <Filename Value="ekroncombat.pas"/>
         <IsPartOfProject Value="True"/>
         <UnitName Value="EkronCombat"/>
-        <EditorIndex Value="9"/>
+        <EditorIndex Value="14"/>
         <TopLine Value="608"/>
         <CursorPos X="3" Y="641"/>
         <UsageCount Value="224"/>
@@ -66,10 +64,10 @@
         <Filename Value="ekrondice.pas"/>
         <IsPartOfProject Value="True"/>
         <UnitName Value="EkronDice"/>
-        <EditorIndex Value="8"/>
+        <EditorIndex Value="13"/>
         <TopLine Value="278"/>
-        <CursorPos X="5" Y="311"/>
-        <UsageCount Value="170"/>
+        <CursorPos Y="311"/>
+        <UsageCount Value="220"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
@@ -77,7 +75,7 @@
         <UnitName Value="CardEngine"/>
         <EditorIndex Value="1"/>
         <TopLine Value="472"/>
-        <CursorPos X="43" Y="475"/>
+        <CursorPos X="38" Y="475"/>
         <UsageCount Value="112"/>
         <Loaded Value="True"/>
       </Unit>
@@ -86,32 +84,68 @@
         <UnitName Value="EkronGame"/>
         <EditorIndex Value="4"/>
         <TopLine Value="43"/>
-        <CursorPos X="37" Y="69"/>
+        <CursorPos X="10" Y="69"/>
         <UsageCount Value="102"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
         <Filename Value="ekrongamedx10.pas"/>
         <UnitName Value="EkronGameDX10"/>
-        <EditorIndex Value="7"/>
+        <EditorIndex Value="12"/>
         <CursorPos X="3" Y="24"/>
-        <UsageCount Value="82"/>
+        <UsageCount Value="108"/>
+        <Loaded Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="unit_db.pas"/>
+        <EditorIndex Value="8"/>
+        <CursorPos Y="3"/>
+        <UsageCount Value="37"/>
+        <Loaded Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="unit_screens.pas"/>
+        <EditorIndex Value="9"/>
+        <TopLine Value="35"/>
+        <CursorPos X="47" Y="50"/>
+        <UsageCount Value="36"/>
+        <Loaded Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="unit_ui.pas"/>
+        <EditorIndex Value="10"/>
+        <TopLine Value="176"/>
+        <CursorPos X="87" Y="176"/>
+        <UsageCount Value="36"/>
+        <Loaded Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="../../../ekron_ccg/tools/SDL2-for-Pascal/units/sdl2.pas"/>
+        <EditorIndex Value="-1"/>
+        <TopLine Value="172"/>
+        <CursorPos Y="189"/>
+        <UsageCount Value="5"/>
+      </Unit>
+      <Unit>
+        <Filename Value="udp_server.pas"/>
+        <IsPartOfProject Value="True"/>
+        <EditorIndex Value="7"/>
+        <CursorPos Y="11"/>
+        <UsageCount Value="62"/>
+        <Loaded Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="udp_client.pas"/>
+        <IsPartOfProject Value="True"/>
+        <IsVisibleTab Value="True"/>
+        <EditorIndex Value="6"/>
+        <TopLine Value="31"/>
+        <CursorPos X="41" Y="48"/>
+        <UsageCount Value="62"/>
         <Loaded Value="True"/>
       </Unit>
     </Units>
-    <JumpHistory HistoryIndex="15">
-      <Position>
-        <Filename Value="ekrongame.pas"/>
-        <Caret Line="453" Column="5" TopLine="420"/>
-      </Position>
-      <Position>
-        <Filename Value="ekronmobileui.pas"/>
-        <Caret Line="626" Column="47" TopLine="612"/>
-      </Position>
-      <Position>
-        <Filename Value="ekronmobileui.pas"/>
-        <Caret Line="11" Column="92"/>
-      </Position>
+    <JumpHistory HistoryIndex="29">
       <Position>
         <Filename Value="ekrongame.pas"/>
         <Caret Line="434" Column="80" TopLine="422"/>
@@ -163,6 +197,73 @@
       <Position>
         <Filename Value="ekronmobileui.pas"/>
         <Caret Line="1129" Column="23" TopLine="1109"/>
+      </Position>
+      <Position>
+        <Filename Value="ccg_sdl.lpr"/>
+        <Caret Line="14" Column="3" TopLine="4"/>
+      </Position>
+      <Position>
+        <Filename Value="unit_db.pas"/>
+        <Caret Line="68" Column="4" TopLine="55"/>
+      </Position>
+      <Position>
+        <Filename Value="unit_db.pas"/>
+        <Caret Line="76" Column="35" TopLine="55"/>
+      </Position>
+      <Position>
+        <Filename Value="unit_db.pas"/>
+        <Caret Line="321" Column="5" TopLine="285"/>
+      </Position>
+      <Position>
+        <Filename Value="unit_db.pas"/>
+        <Caret Line="9" Column="3"/>
+      </Position>
+      <Position>
+        <Filename Value="unit_db.pas"/>
+        <Caret Line="15" Column="33"/>
+      </Position>
+      <Position>
+        <Filename Value="unit_db.pas"/>
+        <Caret Line="473" Column="5" TopLine="440"/>
+      </Position>
+      <Position>
+        <Filename Value="unit_ui.pas"/>
+      </Position>
+      <Position>
+        <Filename Value="unit_ui.pas"/>
+        <Caret Line="264" Column="5" TopLine="231"/>
+      </Position>
+      <Position>
+        <Filename Value="unit_db.pas"/>
+        <Caret Line="8" Column="17"/>
+      </Position>
+      <Position>
+        <Filename Value="unit_db.pas"/>
+        <Caret Line="22" Column="21" TopLine="5"/>
+      </Position>
+      <Position>
+        <Filename Value="unit_db.pas"/>
+        <Caret Line="95" Column="19" TopLine="62"/>
+      </Position>
+      <Position>
+        <Filename Value="unit_db.pas"/>
+        <Caret Line="8" Column="33"/>
+      </Position>
+      <Position>
+        <Filename Value="unit_db.pas"/>
+        <Caret Line="32" Column="54" TopLine="5"/>
+      </Position>
+      <Position>
+        <Filename Value="ccg_sdl.lpr"/>
+        <Caret Line="19" Column="69"/>
+      </Position>
+      <Position>
+        <Filename Value="udp_client.pas"/>
+        <Caret Line="20" Column="21"/>
+      </Position>
+      <Position>
+        <Filename Value="udp_client.pas"/>
+        <Caret Line="60" Column="22" TopLine="35"/>
       </Position>
     </JumpHistory>
     <RunParams>

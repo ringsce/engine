@@ -88,8 +88,8 @@ void KayteDebugger::setupUI()
 void KayteDebugger::setupMenuBar()
 {
     auto *file = menuBar()->addMenu("&File");
-    file->addAction("Open .kayte…", this, &KayteDebugger::openFile, QKeySequence::Open);
-    file->addAction("Save",         this, &KayteDebugger::saveFile, QKeySequence::Save);
+    file->addAction("Open .kayte…",QKeySequence::Open,this,&KayteDebugger::openFile);
+    file->addAction("Save",QKeySequence::Save,this,&KayteDebugger::saveFile);
     file->addSeparator();
     file->addAction("Quit", qApp, &QApplication::quit);
 }

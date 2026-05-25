@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="VcsDirectoryMappings">
+    <mapping directory="" vcs="Git" />
+    <mapping directory="$PROJECT_DIR$/ide" vcs="Git" />
+    <mapping directory="$PROJECT_DIR$/sb_rpg/cmake/ios-cmake" vcs="Git" />
+    <mapping directory="$PROJECT_DIR$/tools/SDL3-for-Pascal" vcs="Git" />
+    <mapping directory="$PROJECT_DIR$/tools/kcc" vcs="Git" />
+  </component>
+</project>

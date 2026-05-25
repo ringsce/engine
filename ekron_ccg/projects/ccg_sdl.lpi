@@ -58,6 +58,14 @@
         <IsPartOfProject Value="True"/>
         <UnitName Value="EkronDice"/>
       </Unit>
+      <Unit>
+        <Filename Value="udp_server.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="udp_client.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
     </Units>
   </ProjectOptions>
   <CompilerOptions>
@@ -69,12 +77,19 @@
       <IncludeFiles Value="$(ProjOutDir)"/>
       <UnitOutputDirectory Value="lib/$(TargetCPU)-$(TargetOS)"/>
     </SearchPaths>
+    <Linking>
+      <Debugging>
+        <DebugInfoType Value="dsDwarf2"/>
+      </Debugging>
+    </Linking>
     <Other>
       <CustomOptions Value="-Fu/Users/pedro/Projects/ekron_ccg/tools/SDL2-for-Pascal/units
 -Fu/Users/pedro/Projects/ekron_ccg/tools/SDL3-for-Pascal/units
 -Fu~/fpcupdeluxe/lazarus/lcl/units/aarch64-darwin
 -Fu~/fpcupdeluxe/lazarus/lcl/units/aarch64-darwin/cocoa
--Fl/opt/homebrew/lib"/>
+-Fl/opt/homebrew/lib
+-Fu$(LazarusDir)/fpc/$(FPCVer)/units/$(FPCTarget)/fcl-hash
+-WM11.0"/>
     </Other>
   </CompilerOptions>
   <Debugging>
