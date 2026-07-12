@@ -104,7 +104,13 @@ uses
   r_edge,
   r_main,
   r_draw,
+  {$IFDEF DARWIN}
+  q_shmac,
+  {$ELSE}{$IFDEF LINUX}
+  q_shlinux,
+  {$ELSE}
   q_shwin,
+  {$ENDIF}{$ENDIF}
   r_rast,
   qfiles,
   r_surf,
@@ -178,7 +184,7 @@ begin
   for I := 0 to vid.height - 1 do
   begin
     d_scantable[i] := i * r_screenwidth;
-    zspantable[i] := PSmallInt(Integer(d_pzbuffer) + ((i * Integer(d_zwidth)) * SizeOf(SmallInt)));
+    zspantable[i] := PSmallInt(PtrUInt(d_pzbuffer) + PtrUInt((i * Integer(d_zwidth)) * SizeOf(SmallInt)));
   end;
 
   (*
@@ -338,20 +344,20 @@ begin
       { 2003-05-21 (SP):  Not sure about these conversions below }
       if (view_clipplanes[i].normal[j] < 0) then
       begin
-        PInteger(Integer(pindex) + (j * SizeOf(Integer)))^ := j;
-        PInteger(Integer(pindex) + ((j + 3) * SizeOf(Integer)))^ := j + 3;
+        PInteger(PtrUInt(pindex) + (j * SizeOf(Integer)))^ := j;
+        PInteger(PtrUInt(pindex) + ((j + 3) * SizeOf(Integer)))^ := j + 3;
       end
       else
       begin
-        PInteger(Integer(pindex) + (j * SizeOf(Integer)))^ := j + 3;
-        PInteger(Integer(pindex) + ((j + 3) * SizeOf(Integer)))^ := j;
+        PInteger(PtrUInt(pindex) + (j * SizeOf(Integer)))^ := j + 3;
+        PInteger(PtrUInt(pindex) + ((j + 3) * SizeOf(Integer)))^ := j;
       end;
     end;
 
   // FIXME: do just once at start
     pfrustum_indexes[i] := pindex;
     { 2003-05-21 (SP):  Not sure about this conversions below }
-    Inc(Integer(pindex), 6 * SizeOf(Integer));
+    Inc(pindex, 6);
   end;
 end;
 
@@ -621,40 +627,40 @@ begin
       begin
         pack^ := data^;
 
-        Inc(Integer(pack));
+        Inc(pack);
 
-        Inc(Integer(data));
+        Inc(data);
       end
       else
       begin
         pack^ := $C1;
 
-        Inc(Integer(pack));
+        Inc(pack);
         pack^ := data^;
 
-        Inc(Integer(pack));
+        Inc(pack);
 
-        Inc(Integer(data));
+        Inc(data);
       end;
     end;
 
-    Inc(Integer(data), rowbytes - width);
+    Inc(data, rowbytes - width);
   end;
 
   // write the palette
   pack^ := $0C; // palette ID byte
-  Inc(Integer(pack));
+  Inc(pack);
 
   for i := 0 to 768 - 1 do
   begin
     pack^ := palette^;
 
-    Inc(Integer(pack));
-    Inc(Integer(palette));
+    Inc(pack);
+    Inc(palette);
   end;
 
   // write output file
-  length := Integer(pack) - Integer(pcx);
+  length := PtrUInt(pack) - PtrUInt(pcx);
 
   f := FileCreate(filename);
   if f < 0 then

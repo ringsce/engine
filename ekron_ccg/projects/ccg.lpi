@@ -30,11 +30,16 @@
     </RequiredPackages>
     <Units>
       <Unit>
-        <Filename Value="ccg.pas"/>
+        <Filename Value="ccg.lpr"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="blackjackform.pas"/>
         <IsPartOfProject Value="True"/>
         <ComponentName Value="frmBlackjack"/>
         <HasResources Value="True"/>
         <ResourceBaseClass Value="Form"/>
+        <UnitName Value="BlackjackForm"/>
       </Unit>
       <Unit>
         <Filename Value="assetsmanager.pas"/>
@@ -56,6 +61,40 @@
         <IsPartOfProject Value="True"/>
         <UnitName Value="EkronGameDX10"/>
       </Unit>
+      <Unit>
+        <Filename Value="ekrongame.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="EkronGame"/>
+      </Unit>
+      <Unit>
+        <Filename Value="solitaireform.pas"/>
+        <IsPartOfProject Value="True"/>
+        <ComponentName Value="frmSolitaire"/>
+        <UnitName Value="SolitaireForm"/>
+      </Unit>
+      <Unit>
+        <Filename Value="ekronccgform.pas"/>
+        <IsPartOfProject Value="True"/>
+        <ComponentName Value="frmEkronCCG"/>
+        <UnitName Value="EkronCCGForm"/>
+      </Unit>
+      <Unit>
+        <Filename Value="gamelauncherform.pas"/>
+        <IsPartOfProject Value="True"/>
+        <ComponentName Value="frmGameLauncher"/>
+        <UnitName Value="GameLauncherForm"/>
+      </Unit>
+      <Unit>
+        <Filename Value="introreaderform.pas"/>
+        <IsPartOfProject Value="True"/>
+        <ComponentName Value="frmIntroReader"/>
+        <UnitName Value="IntroReaderForm"/>
+      </Unit>
+      <Unit>
+        <Filename Value="pk4archive.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="PK4Archive"/>
+      </Unit>
     </Units>
   </ProjectOptions>
   <CompilerOptions>
@@ -69,7 +108,7 @@
     </SearchPaths>
     <Linking>
       <Debugging>
-        <DebugInfoType Value="dsDwarf3"/>
+        <DebugInfoType Value="dsDwarf2"/>
       </Debugging>
       <Options>
         <Win32>
@@ -77,6 +116,12 @@
         </Win32>
       </Options>
     </Linking>
+    <Other>
+      <CustomOptions Value="-Fu/Users/pedro/Projects/engine/ekron_ccg/tools/SDL2-for-Pascal/units
+-Fl/opt/homebrew/lib
+-k-ld_classic
+-dNO_SDL_RENDERER"/>
+    </Other>
   </CompilerOptions>
   <Debugging>
     <Exceptions>

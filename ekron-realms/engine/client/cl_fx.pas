@@ -2566,6 +2566,8 @@ begin
       S_StartSound(nil, ent.number, CHAN_AUTO, S_RegisterSound('*fall2.wav'), 1, ATTN_NORM, 0);
     EV_FALLFAR:
       S_StartSound(nil, ent.number, CHAN_AUTO, S_RegisterSound('*fall1.wav'), 1, ATTN_NORM, 0);
+  else
+    ; // other event values are no-ops
   end;
 end;
 

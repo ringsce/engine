@@ -37,232 +37,231 @@
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="../qcommon/qfiles.pas"/>
+        <Filename Value="game/qcommon/qfiles.pas"/>
         <IsPartOfProject Value="True"/>
         <UnitName Value="QFiles"/>
       </Unit>
       <Unit>
-        <Filename Value="../qcommon/crc.pas"/>
+        <Filename Value="game/qcommon/crc.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="../qcommon/CPas.pas"/>
+        <Filename Value="game/qcommon/CPas.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="../qcommon/Common.pas"/>
+        <Filename Value="game/qcommon/Common.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="../qcommon/CVar.pas"/>
+        <Filename Value="game/qcommon/CVar.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="../qcommon/Files.pas"/>
+        <Filename Value="game/qcommon/Files.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="../qcommon/CModel.pas"/>
+        <Filename Value="game/qcommon/CModel.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="../qcommon/md4.pas"/>
+        <Filename Value="game/qcommon/md4.pas"/>
         <IsPartOfProject Value="True"/>
         <UnitName Value="MD4"/>
       </Unit>
       <Unit>
-        <Filename Value="../qcommon/PMoveUnit.pas"/>
+        <Filename Value="game/qcommon/PMoveUnit.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="../qcommon/net_chan.pas"/>
+        <Filename Value="game/qcommon/net_chan.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="../qcommon/delphi_cdecl_printf.pas"/>
+        <Filename Value="game/qcommon/delphi_cdecl_printf.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="../game/q_shared.pas"/>
+        <Filename Value="game/q_shared.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="../game/m_flash.pas"/>
+        <Filename Value="game/m_flash.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="../game/GameUnit.pas"/>
+        <Filename Value="game/GameUnit.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="../client/cl_main.pas"/>
+        <Filename Value="engine/client/cl_main.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="../client/Client.pas"/>
+        <Filename Value="engine/client/Client.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="../client/ref.pas"/>
+        <Filename Value="engine/client/ref.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="../client/menu.pas"/>
+        <Filename Value="engine/client/menu.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="../client/Sound_h.pas"/>
+        <Filename Value="engine/client/sound_h.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="../client/Console.pas"/>
+        <Filename Value="engine/client/Console.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="../client/cl_scrn.pas"/>
+        <Filename Value="engine/client/cl_scrn.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="../client/vid_h.pas"/>
+        <Filename Value="engine/client/vid_h.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="../client/keys.pas"/>
+        <Filename Value="engine/client/keys.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="../client/snd_loc.pas"/>
+        <Filename Value="engine/client/snd_loc.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="../client/cl_input.pas"/>
+        <Filename Value="engine/client/cl_input.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="../client/cl_cin.pas"/>
+        <Filename Value="engine/client/cl_cin.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="../client/snd_dma.pas"/>
+        <Filename Value="engine/client/snd_dma.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="../client/cl_ents.pas"/>
+        <Filename Value="engine/client/cl_ents.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="../client/cl_pred.pas"/>
+        <Filename Value="engine/client/cl_pred.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="../client/cl_view.pas"/>
+        <Filename Value="engine/client/cl_view.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="../client/cl_parse.pas"/>
+        <Filename Value="engine/client/cl_parse.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="../client/Qmenu.pas"/>
+        <Filename Value="engine/client/qmenu.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="../client/cl_tent.pas"/>
+        <Filename Value="engine/client/cl_tent.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="../client/cl_fx.pas"/>
+        <Filename Value="engine/client/cl_fx.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="../client/cl_newfx.pas"/>
+        <Filename Value="engine/client/cl_newfx.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="../client/snd_mix.pas"/>
+        <Filename Value="engine/client/snd_mix.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="../client/snd_mem.pas"/>
+        <Filename Value="engine/client/snd_mem.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="../client/cl_inv.pas"/>
+        <Filename Value="engine/client/cl_inv.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="../server/server.pas"/>
+        <Filename Value="game/server/server.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="../server/sv_game.pas"/>
+        <Filename Value="game/server/sv_game.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="../server/sv_init.pas"/>
+        <Filename Value="game/server/sv_init.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="../server/sv_ccmds.pas"/>
+        <Filename Value="game/server/sv_ccmds.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="../server/sv_main.pas"/>
+        <Filename Value="game/server/sv_main.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="../server/sv_send.pas"/>
+        <Filename Value="game/server/sv_send.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="../server/sv_ents.pas"/>
+        <Filename Value="game/server/sv_ents.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="../server/sv_user.pas"/>
+        <Filename Value="game/server/sv_user.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="../server/sv_world.pas"/>
+        <Filename Value="game/server/sv_world.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="../qcommon/DelphiTypes.pas"/>
+        <Filename Value="game/qcommon/DelphiTypes.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="../game/q_shared_add.pas"/>
+        <Filename Value="game/q_shared_add.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="../game/game_add.pas"/>
+        <Filename Value="game/game_add.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="../vulkan/vulkanutils.pas"/>
+        <Filename Value="game/vulkan/vulkanutils.pas"/>
         <IsPartOfProject Value="True"/>
         <UnitName Value="VulkanUtils"/>
       </Unit>
       <Unit>
-        <Filename Value="../vulkan/vulkanrender.pas"/>
+        <Filename Value="game/vulkan/vulkanrender.pas"/>
         <IsPartOfProject Value="True"/>
         <UnitName Value="VulkanRender"/>
       </Unit>
       <Unit>
-        <Filename Value="../vulkan/vulkan.pas"/>
+        <Filename Value="game/vulkan/vulkan.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="../launcher.pas"/>
+        <Filename Value="launcher.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="cmd.pas"/>
+        <Filename Value="game/qcommon/Cmd.pas"/>
         <IsPartOfProject Value="True"/>
-        <UnitName Value="Cmd"/>
       </Unit>
       <Unit>
-        <Filename Value="../debuggermain.pas"/>
+        <Filename Value="debuggermain.pas"/>
         <IsPartOfProject Value="True"/>
         <ComponentName Value="Form1"/>
         <HasResources Value="True"/>
@@ -270,83 +269,79 @@
         <UnitName Value="DebuggerMain"/>
       </Unit>
       <Unit>
-        <Filename Value="../DebuggerMain.lfm"/>
+        <Filename Value="DebuggerMain.lfm"/>
         <IsPartOfProject Value="True"/>
         <ComponentName Value="Form1"/>
         <ResourceBaseClass Value="Form"/>
       </Unit>
       <Unit>
-        <Filename Value="../qcommon/gzio.pas"/>
+        <Filename Value="game/qcommon/gzio.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="../mac/net_udp.pas"/>
+        <Filename Value="sys/mac/net_udp.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="../game/platformasm.pas"/>
+        <Filename Value="game/platformasm.pas"/>
         <IsPartOfProject Value="True"/>
         <UnitName Value="PlatformASM"/>
       </Unit>
       <Unit>
-        <Filename Value="../kayte/kayte.pas"/>
+        <Filename Value="engine/kayte/kayte.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="../mac/sys_mac.pas"/>
+        <Filename Value="sys/mac/sys_mac.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="../mac/vid_macos.pas"/>
+        <Filename Value="sys/mac/vid_macos.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="../mac/snd_mac.pas"/>
+        <Filename Value="sys/mac/snd_mac.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="../mac/q_shmac.pas"/>
+        <Filename Value="sys/mac/q_shmac.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="../mac/in_mac.pas"/>
+        <Filename Value="sys/mac/in_mac.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="../mac/cd_sdl.pas"/>
+        <Filename Value="sys/mac/cd_sdl.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="../mac/vid_menu.pas"/>
+        <Filename Value="sys/mac/vid_menu.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="../mac/glob.pas"/>
+        <Filename Value="sys/mac/glob.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="../mac/rw_mac_h.pas"/>
+        <Filename Value="sys/mac/rw_mac_h.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="../mac/MoltenVK.pas"/>
+        <Filename Value="sys/mac/MoltenVK.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="../server/realmsstats.pas"/>
+        <Filename Value="game/server/realmsstats.pas"/>
         <IsPartOfProject Value="True"/>
         <UnitName Value="RealmsStats"/>
       </Unit>
       <Unit>
-        <Filename Value="../client/input.pas"/>
+        <Filename Value="sys/mac/input.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="../mac/input.pas"/>
-        <IsPartOfProject Value="True"/>
-      </Unit>
-      <Unit>
-        <Filename Value="ekron.pas"/>
+        <Filename Value="engine/ekron.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
     </Units>
@@ -354,11 +349,11 @@
   <CompilerOptions>
     <Version Value="11"/>
     <SearchPaths>
-      <IncludeFiles Value="../jedi;../qcommon;../game;../client;../server;$(ProjOutDir)"/>
-      <Libraries Value="../jedi"/>
-      <OtherUnitFiles Value="../jedi;../qcommon;../game;../client;../server;../vulkan;..;../mac;/Users/pedro/fpc-units/"/>
+      <IncludeFiles Value="game/Jedi;game/qcommon;game;engine/client;game/server;$(ProjOutDir)"/>
+      <Libraries Value="game/Jedi;/opt/homebrew/lib/"/>
+      <OtherUnitFiles Value="game/Jedi;game/qcommon;game;engine/client;engine/kayte;game/server;game/vulkan;.;sys/mac;sys/win;sys/linux;/Users/pedro/fpc-units/"/>
       <UnitOutputDirectory Value="build"/>
-      <ObjectPath Value="../jedi"/>
+      <ObjectPath Value="game/Jedi"/>
     </SearchPaths>
     <Parsing>
       <SyntaxOptions>
@@ -366,7 +361,11 @@
       </SyntaxOptions>
     </Parsing>
     <Linking>
+      <Debugging>
+        <DebugInfoType Value="dsDwarf2"/>
+      </Debugging>
       <Options>
+        <LinkerOptions Value="-L/opt/homebrew/lib"/>
         <Win32>
           <GraphicApplication Value="True"/>
         </Win32>

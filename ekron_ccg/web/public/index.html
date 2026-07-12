@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ekron Card Game</title>
+    <link rel="stylesheet" href="/css/app.css">
+</head>
+<body class="min-h-screen flex items-center justify-center text-white bg-[linear-gradient(135deg,#1e3c72_0%,#2a5298_100%)]">
+    <div class="text-center">
+        <div class="inline-block w-7 h-7 mb-4 rounded-full border-4 border-white/30 border-t-white animate-spin"></div>
+        <p>Loading Ekron Card Game&hellip;</p>
+        <p><a class="text-white underline" href="/dashboard.php">Continue</a> if you're not redirected.</p>
+    </div>
+
+    <script>
+        // No PHP is involved here on purpose - Apache's DirectoryIndex tries
+        // index.html before index.php, so this static page (not the JSON
+        // API's index.php) is what actually serves "/". It just routes to
+        // dashboard.php or login.php based on whether a JWT is already
+        // stashed in localStorage, same auth check every other page does.
+        window.location.href = localStorage.getItem('authToken') ? '/dashboard.php' : '/login.php';
+    </script>
+</body>
+</html>

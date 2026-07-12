@@ -100,6 +100,7 @@ uses
   Cmd,
   net_chan,
   sv_main,
+  sv_send,
   sv_game,
   q_shared;
 
@@ -166,7 +167,7 @@ begin
   if (sv.state = ss_cinematic) or (sv.state = ss_pic) then
     playernum := -1
   else
-    playernum := (Cardinal(sv_client) - Cardinal(svs.clients)) div sizeof(client_t);
+    playernum := (PtrUInt(sv_client) - PtrUInt(svs.clients)) div sizeof(client_t);
 
   MSG_WriteShort(sv_client^.netchan.message, playernum);
 
@@ -347,7 +348,7 @@ begin
 
   percent := (sv_client^.downloadcount * 100) div size;
   MSG_WriteByte(sv_client^.netchan.message, percent);
-  SZ_Write(sv_client^.netchan.message, Pointer(Cardinal(sv_client^.download) + sv_client^.downloadcount - r), r);
+  SZ_Write(sv_client^.netchan.message, Pointer(PtrUInt(sv_client^.download) + PtrUInt(sv_client^.downloadcount - r)), r);
 
   if (sv_client^.downloadcount <> sv_client^.downloadsize) then
     Exit;
@@ -623,7 +624,7 @@ begin
 
           { if the checksum fails, ignore the rest of the packet }
           calculatedChecksum := COM_BlockSequenceCRCByte(
-            Pointer(Cardinal(net_message.data) + checksumIndex + 1),
+            Pointer(PtrUInt(net_message.data) + PtrUInt(checksumIndex + 1)),
             net_message.readcount - checksumIndex - 1,
             cl.netchan.incoming_sequence);
 

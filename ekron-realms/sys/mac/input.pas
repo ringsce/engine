@@ -41,7 +41,7 @@ begin
   if InputInitialized then Exit;
 
   // Added PRINT_ALL and an empty array of const
-  Com_Printf(PRINT_ALL, '------- Input Initialization -------'#10);
+  Com_Printf('------- Input Initialization -------'#10, []);
 
 
   // Register input CVars
@@ -53,7 +53,7 @@ begin
 
   InputInitialized := True;
   // Added PRINT_ALL and an empty array of const
-  Com_Printf(PRINT_ALL, '------------------------------------'#10);
+  Com_Printf('------------------------------------'#10, []);
 end;
 
 procedure IN_Shutdown;
@@ -61,11 +61,11 @@ begin
   if not InputInitialized then Exit;
 
   // Added PRINT_ALL and an empty array of const
-  Com_Printf(PRINT_ALL, '------- Input Shutdown -------'#10, []);
+  Com_Printf('------- Input Shutdown -------'#10, []);
   // SDL_QuitSubSystem(SDL_INIT_JOYSTICK or SDL_INIT_GAMECONTROLLER or SDL_INIT_HAPTIC);
   InputInitialized := False;
   // Added PRINT_ALL and an empty array of const
-  Com_Printf(PRINT_ALL, '------------------------------------'#10, []);
+  Com_Printf('------------------------------------'#10, []);
 end;
 
 procedure IN_Frame;
@@ -92,12 +92,12 @@ begin
   if active then
   begin
     // Log activation for debugging
-    Common.Com_Printf('Input Activated.'#10);
+    Com_Printf('Input Activated.'#10, []);
   end
   else
   begin
     // Log deactivation for debugging
-    Common.Com_Printf('Input Deactivated.'#10);
+    Com_Printf('Input Deactivated.'#10, []);
     // Clear key states to prevent stuck keys when the app loses focus
     keys.Key_ClearStates;
   end;

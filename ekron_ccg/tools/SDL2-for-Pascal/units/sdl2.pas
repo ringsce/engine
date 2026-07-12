@@ -71,7 +71,7 @@ interface
       Windows;
   {$ENDIF}
 
-  {$IF DEFINED(UNIX) AND NOT DEFINED(ANDROID)}
+  {$IF DEFINED(UNIX) AND NOT DEFINED(ANDROID) AND NOT DEFINED(IOS) AND NOT DEFINED(IPHONESIM)}
     uses
       {$IFDEF FPC}
       ctypes,
@@ -83,6 +83,28 @@ interface
       X,
       XLib;
       {$ENDIF}
+  {$ENDIF}
+  {$IF DEFINED(UNIX) AND (DEFINED(IOS) OR DEFINED(IPHONESIM))}
+    // CocoaAll (FPC's macOS-only Cocoa/AppKit binding) isn't buildable for
+    // -Tios/-Tiphonesim - GameKit.pas transitively requires AppKit, which
+    // doesn't exist on iOS. Nothing below this point in this unit actually
+    // needs a CocoaAll/X11 type, so iOS/Simulator just skip this import
+    // instead of needing a UIKit substitute.
+    {$IFDEF FPC}
+    uses
+      ctypes,
+      UnixType,
+      gles11; // for GLuint, referenced by sdlsyswm.inc's __WMINFO_UIKIT record
+    {$ENDIF}
+
+    type
+      // Opaque placeholder, not a real UIKit binding: sdlsyswm.inc's
+      // __WMINFO_UIKIT record (from SDL_GetWindowWMInfo, which this app
+      // never calls) just needs a same-size field type here. A real
+      // UIWindow binding would need {$modeswitch objectivec1} and actual
+      // UIKit class declarations - out of scope while this field is dead
+      // code for this app.
+      UIWindow = Pointer;
   {$ENDIF}
 
   {$IF DEFINED(UNIX) AND DEFINED(ANDROID) AND DEFINED(FPC)}

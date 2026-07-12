@@ -46,7 +46,6 @@ interface
 
 uses
   Qfiles,
-  Windows,
   q_shared;
 
 (*
@@ -354,12 +353,51 @@ implementation
 
 uses
   sysutils,
-  q_shwin,
   r_local,
   r_rast,
   r_image,
   r_surf,
   r_main;
+
+{ Minimal "hunk" allocator: a single bulk-allocated buffer that model
+  loading carves up linearly and frees all at once. Mirrors stock Quake2's
+  common.c Hunk_Begin/Hunk_Alloc/Hunk_End/Hunk_Free contract, which this
+  port never carried over (only commented-out forward declarations exist
+  in game/ctf/q_shared.pas, and nothing implements them). }
+var
+  hunk_base: Pointer = nil;
+  hunk_size: Integer = 0;
+  hunk_used: Integer = 0;
+
+function Hunk_Begin(maxsize: Integer): Pointer;
+begin
+  hunk_size := maxsize;
+  hunk_used := 0;
+  GetMem(hunk_base, maxsize);
+  FillChar(hunk_base^, maxsize, 0);
+  Result := hunk_base;
+end;
+
+function Hunk_Alloc(size: Integer): Pointer;
+begin
+  // round up to 16-byte alignment, matching the original's pointer-size rounding
+  size := (size + 15) and not 15;
+  if (hunk_used + size > hunk_size) then
+    ri.Sys_Error(ERR_FATAL, 'Hunk_Alloc overflow');
+  Result := Pointer(PtrUInt(hunk_base) + PtrUInt(hunk_used));
+  Inc(hunk_used, size);
+end;
+
+function Hunk_End: Integer;
+begin
+  Result := hunk_used;
+end;
+
+procedure Hunk_Free(buf: Pointer);
+begin
+  if (buf <> nil) then
+    FreeMem(buf);
+end;
 
 //////////////////////////////////////////////
 // CAK - Stuff that doesn't exist in Delphi 3
@@ -441,12 +479,12 @@ begin
   begin
     if _mod^.name[0] = #0 then
     begin
-      inc(Integer(_mod), SizeOf(model_t));
+      inc(_mod, 1);
       continue;
     end;
     ri.Con_Printf(PRINT_ALL, '%d : %s', _mod.extradatasize, _mod.name);
     total := total + _mod^.extradatasize;
-    inc(Integer(_mod), SizeOf(model_t));
+    inc(_mod, 1);
   end; {next i};
   ri.Con_Printf(PRINT_ALL, 'Total resident: %d', total);
 end {procedure};
@@ -648,7 +686,7 @@ begin
     while row <> 0 do
     begin
       _out^ := $FF;
-      inc(Integer(_out), 1);
+      inc(_out, 1);
       dec(row, 1);
     end;
     Result := @decompressed[0];
@@ -659,21 +697,21 @@ begin
     if (_in^ <> 0) then
     begin
       _out^ := _in^;
-      inc(Integer(_out), 1);
-      inc(Integer(_in), 1);
+      inc(_out, 1);
+      inc(_in, 1);
     end
     else
     begin
       c := PByteArray(_in)^[1];
-      inc(Integer(_in), 2);
+      inc(_in, 2);
       while (c > 0) do
       begin
         _out^ := 0;
-        inc(Integer(_out), 1);
+        inc(_out, 1);
         dec(c);
       end;
     end;
-  until (Integer(_out) - Integer(@decompressed[0])) >= row;
+  until (PtrUInt(_out) - PtrUInt(@decompressed[0])) >= PtrUInt(row);
   Result := @decompressed[0];
 end;
 
@@ -690,7 +728,7 @@ begin
     Result := @mod_novis[0];
     exit;
   end {if};
-  Result := Mod_DecompressVis(PByte(Integer(model^.vis) + model^.vis^.bitofs[cluster][DVIS_PVS]), model);
+  Result := Mod_DecompressVis(PByte(PtrUInt(model^.vis) + PtrUInt(model^.vis^.bitofs[cluster][DVIS_PVS])), model);
 end {function};
 
 (*
@@ -726,7 +764,7 @@ begin
   end;
   size := Trunc(l^.filelen / 3);
   loadmodel^.lightdata := Hunk_Alloc(size);
-  _in := Pointer(Integer(mod_base) + l^.fileofs);
+  _in := Pointer(PtrUInt(mod_base) + PtrUInt(l^.fileofs));
   _out := loadmodel^.lightdata;
   for i := 0 to size - 1 do
   begin
@@ -739,8 +777,8 @@ begin
       else
         _out^ := PByteArray(_in)^[2];
     end;
-    inc(Integer(_in), 3);
-    inc(Integer(_out));
+    inc(_in, 3);
+    inc(_out);
   end;
 end;
 
@@ -757,7 +795,7 @@ begin
   if node^.contents <> -1 then
   begin
     leaf := mleaf_p(node);
-    leafnum := (Integer(leaf) - Integer(loadmodel^.leafs)) div SizeOf(mleaf_t);
+    leafnum := (PtrUInt(leaf) - PtrUInt(loadmodel^.leafs)) div SizeOf(mleaf_t);
     if (leaf^.contents and CONTENTS_SOLID) <> 0 then
       Exit;
     r_leaftovis[leafnum] := r_numvisleafs;
@@ -785,7 +823,7 @@ begin
     Exit;
   end;
   loadmodel^.vis := Hunk_Alloc(l^.filelen);
-  move(Pointer(Integer(mod_base) + l^.fileofs)^, loadmodel^.vis^, l^.filelen);
+  move(Pointer(PtrUInt(mod_base) + PtrUInt(l^.fileofs))^, loadmodel^.vis^, l^.filelen);
 
   loadmodel^.vis^.numclusters := LittleLong(loadmodel^.vis^.numclusters);
   for i := 0 to loadmodel^.vis^.numclusters - 1 do
@@ -807,11 +845,11 @@ var
   _out: mvertex_p;
   i, count: Integer;
 begin
-  _in := Pointer(Integer(mod_base) + l^.fileofs);
+  _in := Pointer(PtrUInt(mod_base) + PtrUInt(l^.fileofs));
   if (l^.filelen mod SizeOf(_in^)) <> 0 then
     ri.Sys_Error(ERR_DROP, PChar('MOD_LoadBmodel: funny lump size in ' + string(loadmodel^.name)));
   count := Trunc(l^.filelen / SizeOf(_in^));
-  _out := Hunk_Alloc((count + 8) * sizeof(_out^)); // extra for skybox
+  _out := Hunk_Alloc((count + 8) * sizeof(mvertex_t)); // extra for skybox
 
   loadmodel^.vertexes := _out;
   loadmodel^.numvertexes := count;
@@ -821,8 +859,8 @@ begin
     _out^.position[0] := LittleFloat(_in^.point[0]);
     _out^.position[1] := LittleFloat(_in^.point[1]);
     _out^.position[2] := LittleFloat(_in^.point[2]);
-    inc(Integer(_in), SizeOf(_in^));
-    inc(Integer(_out), SizeOf(_out^));
+    inc(_in, 1);
+    inc(_out, 1);
   end;
 end;
 
@@ -837,11 +875,11 @@ var
   _in, _out: dmodel_p;
   i, j, count: Integer;
 begin
-  _in := Pointer(Integer(mod_base) + l^.fileofs);
+  _in := Pointer(PtrUInt(mod_base) + PtrUInt(l^.fileofs));
   if (l^.filelen mod SizeOf(_in^)) <> 0 then
     ri.Sys_Error(ERR_DROP, PChar('MOD_LoadBmodel: funny lump size in ' + string(loadmodel^.name)));
   count := Trunc(l^.filelen / SizeOf(_in^));
-  _out := Hunk_Alloc(count * sizeof(_out^));
+  _out := Hunk_Alloc(count * sizeof(dmodel_t));
 
   loadmodel^.submodels := _out;
   loadmodel^.numsubmodels := count;
@@ -858,8 +896,8 @@ begin
     _out^.firstface := LittleLong(_in^.firstface);
     _out^.numfaces := LittleLong(_in^.numfaces);
 
-    inc(Integer(_in), SizeOf(_in^));
-    inc(Integer(_out), SizeOf(_out^));
+    inc(_in, 1);
+    inc(_out, 1);
   end;
 end;
 
@@ -876,11 +914,11 @@ var
   i: Integer;
   count: Integer;
 begin
-  _in := Pointer(Integer(mod_base) + l^.fileofs);
+  _in := Pointer(PtrUInt(mod_base) + PtrUInt(l^.fileofs));
   if (l^.filelen mod SizeOf(_in^)) <> 0 then
     ri.Sys_Error(ERR_DROP, PChar('MOD_LoadBmodel: funny lump size in ' + string(loadmodel^.name)));
   count := Trunc(l^.filelen / sizeof(_in^));
-  _out := Hunk_Alloc((count + 13) * sizeof(_out^)); // extra for skybox
+  _out := Hunk_Alloc((count + 13) * sizeof(medge_t)); // extra for skybox
 
   loadmodel^.edges := _out;
   loadmodel^.numedges := count;
@@ -889,8 +927,8 @@ begin
   begin
     _out^.v[0] := Word(LittleShort(_in^.v[0]));
     _out^.v[1] := Word(LittleShort(_in^.v[1]));
-    inc(Integer(_in), SizeOf(_in^));
-    inc(Integer(_out), SizeOf(_out^));
+    inc(_in, 1);
+    inc(_out, 1);
   end {next i};
 end {procedure};
 
@@ -909,11 +947,11 @@ var
   name: array[0..MAX_QPATH - 1] of Char;
   next: Integer;
 begin
-  _in := Pointer(Integer(mod_base) + l^.fileofs);
+  _in := Pointer(PtrUInt(mod_base) + PtrUInt(l^.fileofs));
   if (l^.filelen mod SizeOf(_in^)) <> 0 then
     ri.Sys_Error(ERR_DROP, PChar('MOD_LoadBmodel: funny lump size in ' + string(loadmodel^.name)));
   count := Trunc(l^.filelen / sizeof(_in^));
-  _out := Hunk_Alloc((count + 6) * sizeof(_out^)); // extra for skybox
+  _out := Hunk_Alloc((count + 6) * sizeof(mtexinfo_t)); // extra for skybox
 
   loadmodel^.texinfo := _out;
   loadmodel^.numtexinfo := count;
@@ -949,7 +987,7 @@ begin
 
     next := LittleLong(_in^.nexttexinfo);
     if next > 0 then
-      _out^.next := mtexinfo_p(Integer(loadmodel^.texinfo) + (next * SizeOf(loadmodel^.texinfo^)));
+      _out^.next := mtexinfo_p(PtrUInt(loadmodel^.texinfo) + (next * SizeOf(loadmodel^.texinfo^)));
 
     Com_sprintf(name, sizeof(name), 'textures/%s.wal', [_in^.texture]);
     _out^.image := R_FindImage(name, it_wall);
@@ -958,8 +996,8 @@ begin
       _out^.image := r_notexture_mip; // texture not found
       _out^.flags := 0;
     end;
-    inc(Integer(_in), SizeOf(_in^));
-    inc(Integer(_out), SizeOf(_out^));
+    inc(_in, 1);
+    inc(_out, 1);
   end;
 
   // count animation frames
@@ -968,12 +1006,12 @@ begin
   begin
     _out^.numframes := 1;
     step := _out^.next;
-    while (step <> nil) and (Integer(step) <> Integer(_out)) do
+    while (step <> nil) and (PtrUInt(step) <> PtrUInt(_out)) do
     begin
       inc(_out^.numframes);
       step := step^.next;
     end;
-    Inc(Integer(_out), SizeOf(_out^));
+    Inc(_out, 1);
   end;
 end;
 
@@ -1051,11 +1089,11 @@ var
   planenum: Integer;
   side: Integer;
 begin
-  _in := Pointer(Integer(mod_base) + l^.fileofs);
+  _in := Pointer(PtrUInt(mod_base) + PtrUInt(l^.fileofs));
   if (l^.filelen mod SizeOf(_in^)) <> 0 then
     ri.Sys_Error(ERR_DROP, PChar('MOD_LoadBmodel: funny lump size in ' + string(loadmodel^.name)));
   count := Trunc(l^.filelen / sizeof(_in^));
-  _out := Hunk_Alloc((count + 6) * sizeof(_out^)); // extra for skybox
+  _out := Hunk_Alloc((count + 6) * sizeof(msurface_t)); // extra for skybox
 
   loadmodel^.surfaces := _out;
   loadmodel^.numsurfaces := count;
@@ -1087,21 +1125,21 @@ begin
     if i = -1 then
       _out^.samples := nil
     else
-      _out^.samples := Pointer(Integer(loadmodel.lightdata) + (i div 3));
+      _out^.samples := Pointer(PtrUInt(loadmodel.lightdata) + (i div 3));
 
     // set the drawing flags flag
 
     if _out^.texinfo.image = nil then
     begin
-      inc(Integer(_in), SizeOf(_in^));
-      inc(Integer(_out), SizeOf(_out^));
+      inc(_in, 1);
+      inc(_out, 1);
       continue;
     end;
     if (_out^.texinfo.flags and SURF_SKY) <> 0 then
     begin
       _out^.flags := _out^.flags or SURF_DRAWSKY;
-      inc(Integer(_in), SizeOf(_in^));
-      inc(Integer(_out), SizeOf(_out^));
+      inc(_in, 1);
+      inc(_out, 1);
       continue;
     end;
 
@@ -1113,8 +1151,8 @@ begin
         _out^.extents[i] := 16384;
         _out^.texturemins[i] := -8192;
       end;
-      inc(Integer(_in), SizeOf(_in^));
-      inc(Integer(_out), SizeOf(_out^));
+      inc(_in, 1);
+      inc(_out, 1);
       continue;
     end;
 //==============
@@ -1129,14 +1167,14 @@ begin
         _out^.extents[i] := 16384;
         _out^.texturemins[i] := -8192;
       end;
-      inc(Integer(_in), SizeOf(_in^));
-      inc(Integer(_out), SizeOf(_out^));
+      inc(_in, 1);
+      inc(_out, 1);
       continue;
     end;
 //PGM
 //==============
-    inc(Integer(_in), SizeOf(_in^));
-    inc(Integer(_out), SizeOf(_out^));
+    inc(_in, 1);
+    inc(_out, 1);
   end {next i};
 end;
 
@@ -1169,11 +1207,11 @@ var
   _in: dnode_p;
   _out: mnode_p;
 begin
-  _in := Pointer(Integer(mod_base) + l^.fileofs);
+  _in := Pointer(PtrUInt(mod_base) + PtrUInt(l^.fileofs));
   if (l^.filelen mod SizeOf(_in^)) <> 0 then
     ri.Sys_Error(ERR_DROP, PChar('MOD_LoadBmodel: funny lump size in ' + string(loadmodel^.name)));
   count := Trunc(l^.filelen / sizeof(_in^));
-  _out := Hunk_Alloc(count * sizeof(_out^));
+  _out := Hunk_Alloc(count * sizeof(mnode_t));
 
   loadmodel^.nodes := _out;
   loadmodel^.numnodes := count;
@@ -1201,8 +1239,8 @@ begin
       else
         _out^.children[j] := mnode_p(@mleaf_arrp(loadmodel^.leafs)^[-1 - p]); // CAK - Huh?????
     end;
-    inc(Integer(_in), SizeOf(_in^));
-    inc(Integer(_out), SizeOf(_out^));
+    inc(_in, 1);
+    inc(_out, 1);
   end {next i};
   Mod_SetParent(loadmodel^.nodes, nil); // sets nodes and leafs
 end;
@@ -1220,11 +1258,11 @@ var
   i, j: Integer;
   count: Integer;
 begin
-  _in := Pointer(Integer(mod_base) + l^.fileofs);
+  _in := Pointer(PtrUInt(mod_base) + PtrUInt(l^.fileofs));
   if (l^.filelen mod SizeOf(_in^)) <> 0 then
     ri.Sys_Error(ERR_DROP, PChar('MOD_LoadBmodel: funny lump size in ' + string(loadmodel^.name)));
   count := Trunc(l^.filelen / sizeof(_in^));
-  _out := Hunk_Alloc(count * sizeof(_out^));
+  _out := Hunk_Alloc(count * sizeof(mleaf_t));
 
   loadmodel^.leafs := _out;
   loadmodel^.numleafs := count;
@@ -1241,10 +1279,10 @@ begin
     _out^.cluster := LittleShort(_in^.cluster);
     _out^.area := LittleShort(_in^.area);
 
-    _out^.firstmarksurface := Pointer(Integer(loadmodel^.marksurfaces) + (LittleShort(_in^.firstleafface) * Sizeof(msurface_p)));
+    _out^.firstmarksurface := Pointer(PtrUInt(loadmodel^.marksurfaces) + (LittleShort(_in^.firstleafface) * Sizeof(msurface_p)));
     _out^.nummarksurfaces := LittleShort(_in^.numleaffaces);
-    inc(Integer(_in), SizeOf(_in^));
-    inc(Integer(_out), SizeOf(_out^));
+    inc(_in, 1);
+    inc(_out, 1);
   end;
 end;
 
@@ -1261,11 +1299,11 @@ var
   _in: PSmallInt;
   _out: msurface_pp;
 begin
-  _in := Pointer(Integer(mod_base) + l^.fileofs);
+  _in := Pointer(PtrUInt(mod_base) + PtrUInt(l^.fileofs));
   if (l^.filelen mod SizeOf(_in^)) <> 0 then
     ri.Sys_Error(ERR_DROP, PChar('MOD_LoadBmodel: funny lump size in ' + string(loadmodel^.name)));
   count := Trunc(l^.filelen / sizeof(_in^));
-  _out := Hunk_Alloc(count * sizeof(_out^));
+  _out := Hunk_Alloc(count * sizeof(msurface_p));
 
   loadmodel^.marksurfaces := _out;
   loadmodel^.nummarksurfaces := count;
@@ -1276,8 +1314,8 @@ begin
     if j >= loadmodel^.numsurfaces then
       ri.Sys_Error(ERR_DROP, 'Mod_ParseMarksurfaces: bad surface number');
     _out^ := @(msurface_arrp(loadmodel^.surfaces)^[j]);
-    inc(Integer(_in), SizeOf(_in^));
-    inc(Integer(_out), SizeOf(_out^));
+    inc(_in, 1);
+    inc(_out, 1);
   end;
 end;
 
@@ -1292,11 +1330,11 @@ var
   i, count: Integer;
   _in, _out: PInteger;
 begin
-  _in := Pointer(Integer(mod_base) + l^.fileofs);
+  _in := Pointer(PtrUInt(mod_base) + PtrUInt(l^.fileofs));
   if (l^.filelen mod SizeOf(_in^)) <> 0 then
     ri.Sys_Error(ERR_DROP, PChar('MOD_LoadBmodel: funny lump size in ' + string(loadmodel^.name)));
   count := Trunc(l^.filelen / sizeof(_in^));
-  _out := Hunk_Alloc((count + 24) * sizeof(_out^)); // extra for skybox
+  _out := Hunk_Alloc((count + 24) * sizeof(Integer)); // extra for skybox
 
   loadmodel^.surfedges := _out;
   loadmodel^.numsurfedges := count;
@@ -1304,8 +1342,8 @@ begin
   for i := 0 to count - 1 do
   begin
     _out^ := LittleLong(_in^);
-    inc(Integer(_in), SizeOf(_in^));
-    inc(Integer(_out), SizeOf(_out^));
+    inc(_in, 1);
+    inc(_out, 1);
   end;
 end;
 
@@ -1323,11 +1361,11 @@ var
   count: Integer;
   bits: Integer;
 begin
-  _in := Pointer(Integer(mod_base) + l^.fileofs);
+  _in := Pointer(PtrUInt(mod_base) + PtrUInt(l^.fileofs));
   if (l^.filelen mod SizeOf(_in^)) <> 0 then
     ri.Sys_Error(ERR_DROP, PChar('MOD_LoadBmodel: funny lump size in ' + string(loadmodel^.name)));
   count := Trunc(l^.filelen / sizeof(_in^));
-  _out := Hunk_Alloc((count + 6) * sizeof(_out^)); // extra for skybox
+  _out := Hunk_Alloc((count + 6) * sizeof(mplane_t)); // extra for skybox
 
   loadmodel^.planes := _out;
   loadmodel^.numplanes := count;
@@ -1345,8 +1383,8 @@ begin
     _out^.dist := LittleFloat(_in^.dist);
     _out^._type := LittleLong(_in^._type);
     _out^.signbits := bits;
-    inc(Integer(_in), SizeOf(_in^));
-    inc(Integer(_out), SizeOf(_out^));
+    inc(_in, 1);
+    inc(_out, 1);
   end;
 end;
 
@@ -1401,7 +1439,7 @@ begin
 //
   for i := 0 to _mod^.numsubmodels - 1 do
   begin
-    bm := dmodel_p(Integer(_mod^.submodels) + (i * SizeOf(dmodel_t)));
+    bm := dmodel_p(PtrUInt(_mod^.submodels) + (i * SizeOf(dmodel_t)));
     starmod := @mod_inline[i];
     starmod^ := loadmodel^;
 
@@ -1478,15 +1516,15 @@ begin
 //
 // load base s and t vertices (not used in gl version)
 //
-  pinst := dstvert_p(Integer(pinmodel) + pheader^.ofs_st);
-  poutst := dstvert_p(Integer(pheader) + pheader^.ofs_st);
+  pinst := dstvert_p(PtrUInt(pinmodel) + pheader^.ofs_st);
+  poutst := dstvert_p(PtrUInt(pheader) + pheader^.ofs_st);
 
   for i := 0 to pheader^.num_st - 1 do
   begin
     poutst^.s := LittleShort(pinst^.s);
     poutst^.t := LittleShort(pinst^.t);
-    Inc(Integer(pinst), SizeOf(dstvert_t));
-    Inc(Integer(poutst), SizeOf(dstvert_t));
+    Inc(pinst, 1);
+    Inc(poutst, 1);
 //    dstvert_a(poutst)[i].s := LittleShort(dstvert_a(pinst)[i].s);
 //    dstvert_a(poutst)[i].t := LittleShort(dstvert_a(pinst)[i].t);
   end {next i};
@@ -1494,8 +1532,8 @@ begin
 //
 // load triangle lists
 //
-  pintri := dtriangle_p(Integer(pinmodel) + pheader^.ofs_tris);
-  pouttri := dtriangle_p(Integer(pheader) + pheader^.ofs_tris);
+  pintri := dtriangle_p(PtrUInt(pinmodel) + pheader^.ofs_tris);
+  pouttri := dtriangle_p(PtrUInt(pheader) + pheader^.ofs_tris);
 
   for i := 0 to pheader^.num_tris - 1 do
   begin
@@ -1506,8 +1544,8 @@ begin
 //      dtriangle_a(pouttri)[i].index_xyz[j] := LittleShort(dtriangle_a(pintri)[i].index_xyz[j]);
 //      dtriangle_a(pouttri)[i].index_st[j] := LittleShort(dtriangle_a(pintri)[i].index_st[j]);
     end {next j};
-    Inc(Integer(pouttri), SizeOf(pouttri^));
-    Inc(Integer(pintri), SizeOf(pintri^));
+    Inc(pouttri, 1);
+    Inc(pintri, 1);
   end {next i};
 
 //
@@ -1515,8 +1553,8 @@ begin
 //
   for i := 0 to pheader^.num_frames - 1 do
   begin
-    pinframe := daliasframe_p(Integer(pinmodel) + pheader^.ofs_frames + i * pheader^.framesize);
-    poutframe := daliasframe_p(Integer(pheader) + pheader^.ofs_frames + i * pheader^.framesize);
+    pinframe := daliasframe_p(PtrUInt(pinmodel) + pheader^.ofs_frames + i * pheader^.framesize);
+    poutframe := daliasframe_p(PtrUInt(pheader) + pheader^.ofs_frames + i * pheader^.framesize);
 
     Move(pinframe^.name, poutframe^.name, SizeOf(poutframe^.name));
     for j := 0 to 2 do
@@ -1533,18 +1571,18 @@ begin
   //
   // load the glcmds
   //
-  pincmd := PInteger(Integer(pinmodel) + pheader^.ofs_glcmds);
-  poutcmd := PInteger(Integer(pheader) + pheader^.ofs_glcmds);
+  pincmd := PInteger(PtrUInt(pinmodel) + pheader^.ofs_glcmds);
+  poutcmd := PInteger(PtrUInt(pheader) + pheader^.ofs_glcmds);
   for i := 0 to pheader^.num_glcmds - 1 do
     PIntegerArray(poutcmd)^[i] := LittleLong(PIntegerArray(pincmd)^[i]);
 
   // register all skins
-  move(PChar(Integer(pinmodel) + pheader^.ofs_skins)^,
-    PChar(Integer(pheader) + pheader^.ofs_skins)^,
+  move(PChar(PtrUInt(pinmodel) + pheader^.ofs_skins)^,
+    PChar(PtrUInt(pheader) + pheader^.ofs_skins)^,
     pheader^.num_skins * MAX_SKINNAME);
   for i := 0 to pheader.num_skins - 1 do
   begin
-    _mod^.skins[i] := R_FindImage(PChar(Integer(pheader) + pheader.ofs_skins + i * MAX_SKINNAME), it_skin);
+    _mod^.skins[i] := R_FindImage(PChar(PtrUInt(pheader) + pheader.ofs_skins + i * MAX_SKINNAME), it_skin);
   end {next i};
 end {procedure};
 
@@ -1654,7 +1692,7 @@ begin
       begin
         pheader := dmdl_p(_mod^.extradata);
         for i := 0 to pheader^.num_skins - 1 do
-          _mod^.skins[i] := R_FindImage(PChar(Integer(pheader) + pheader^.ofs_skins + i * MAX_SKINNAME), it_skin);
+          _mod^.skins[i] := R_FindImage(PChar(PtrUInt(pheader) + pheader^.ofs_skins + i * MAX_SKINNAME), it_skin);
 //PGM
         _mod^.numframes := pheader^.num_frames;
 //PGM
@@ -1663,7 +1701,7 @@ begin
         if _mod^._type = mod_brush then
         begin
           for i := 0 to _mod^.numtexinfo - 1 do
-            mtexinfo_p(Integer(_mod^.texinfo) + (i * SizeOf(mtexinfo_t)))^.image^.registration_sequence := registration_sequence;
+            mtexinfo_p(PtrUInt(_mod^.texinfo) + (i * SizeOf(mtexinfo_t)))^.image^.registration_sequence := registration_sequence;
         end;
   end;
   Result := _mod;
@@ -1686,7 +1724,7 @@ begin
   begin
     if _mod^.name[0] = #0 then
     begin
-      Inc(Integer(_mod), SizeOf(_mod^));
+      Inc(_mod, 1);
       continue;
     end;
     if _mod^.registration_sequence <> registration_sequence then
@@ -1700,7 +1738,7 @@ begin
       // make sure it is paged in
       Com_PageInMemory(_mod^.extradata, _mod^.extradatasize);
     end;
-    Inc(Integer(_mod), SizeOf(_mod^));
+    Inc(_mod, 1);
   end;
 
   R_FreeUnusedImages;

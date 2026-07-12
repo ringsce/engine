@@ -196,7 +196,7 @@ R_DrawSurface
     sourcetstep := texwidth;
     r_stepback := tmax * twidth;
 
-    r_sourcemax := PByte(Integer(r_source) + (tmax * smax));
+    r_sourcemax := PByte(PtrUInt(r_source) + PtrUInt(tmax * smax));
 
     soffset := r_drawsurf.surf^.texturemins[0];
     basetoffset := r_drawsurf.surf^.texturemins[1];
@@ -209,10 +209,10 @@ R_DrawSurface
 
     for u := 0 to r_numhblocks - 1 do
     begin
-      r_lightptr := PCardinal(Integer(@blocklights) + (u * SizeOf(Cardinal)));
+      r_lightptr := PCardinal(PtrUInt(@blocklights) + PtrUInt(u * SizeOf(Cardinal)));
       prowdestbase := pcolumndest;
 
-      pbasesource := PByte(Integer(basetptr) + soffset);
+      pbasesource := PByte(PtrUInt(basetptr) + PtrUInt(soffset));
 
       pblockdrawer;
 
@@ -220,7 +220,7 @@ R_DrawSurface
       if (soffset >= smax) then
         soffset := 0;
 
-      Inc(Integer(pcolumndest), horzblockstep);
+      Inc(pcolumndest, horzblockstep);
     end;
   end;
 
@@ -252,10 +252,10 @@ R_DrawSurfaceBlock8_mip0
  // FIXME: make these locals?
  // FIXME: use delta rather than both right and left, like ASM?
       lightleft := r_lightptr^;
-      lightright := PCardinal(Integer(r_lightptr) + SizeOf(Cardinal))^;
-      Inc(Integer(r_lightptr), r_lightwidth * SizeOf(Cardinal));
+      lightright := PCardinal(PtrUInt(r_lightptr) + SizeOf(Cardinal))^;
+      Inc(r_lightptr, r_lightwidth);
       lightleftstep := _SAR(Integer(r_lightptr^) - lightleft, 4);
-      lightrightstep := _SAR(Integer(PCardinal(Integer(r_lightptr) + SizeOf(Cardinal))^) - lightright, 4);
+      lightrightstep := _SAR(Integer(PCardinal(PtrUInt(r_lightptr) + SizeOf(Cardinal))^) - lightright, 4);
 
       for i := 0 to 15 do
       begin
@@ -271,14 +271,14 @@ R_DrawSurfaceBlock8_mip0
           Inc(light, lightstep);
         end;
 
-        Inc(Integer(psource), sourcetstep);
+        Inc(psource, sourcetstep);
         Inc(lightright, lightrightstep);
         Inc(lightleft, lightleftstep);
-        Inc(Integer(prowdest), surfrowbytes);
+        Inc(prowdest, surfrowbytes);
       end;
 
-      if (Integer(psource) >= Integer(r_sourcemax)) then
-        Dec(Integer(psource), r_stepback);
+      if (PtrUInt(psource) >= PtrUInt(r_sourcemax)) then
+        Dec(psource, r_stepback);
     end;
   end;
 
@@ -306,10 +306,10 @@ R_DrawSurfaceBlock8_mip1
  // FIXME: make these locals?
  // FIXME: use delta rather than both right and left, like ASM?
       lightleft := r_lightptr^;
-      lightright := PCardinal(Integer(r_lightptr) + SizeOf(Cardinal))^;
-      Inc(Integer(r_lightptr), r_lightwidth * SizeOf(Cardinal));
+      lightright := PCardinal(PtrUInt(r_lightptr) + SizeOf(Cardinal))^;
+      Inc(r_lightptr, r_lightwidth);
       lightleftstep := _SAR(Integer(r_lightptr^) - lightleft, 3);
-      lightrightstep := _SAR(Integer(PCardinal(Integer(r_lightptr) + SizeOf(Cardinal))^) - lightright, 3);
+      lightrightstep := _SAR(Integer(PCardinal(PtrUInt(r_lightptr) + SizeOf(Cardinal))^) - lightright, 3);
 
       for i := 0 to 7 do
       begin
@@ -325,14 +325,14 @@ R_DrawSurfaceBlock8_mip1
           Inc(light, lightstep);
         end;
 
-        Inc(Integer(psource), sourcetstep);
+        Inc(psource, sourcetstep);
         Inc(lightright, lightrightstep);
         Inc(lightleft, lightleftstep);
-        Inc(Integer(prowdest), surfrowbytes);
+        Inc(prowdest, surfrowbytes);
       end;
 
-      if (Integer(psource) >= Integer(r_sourcemax)) then
-        Dec(Integer(psource), r_stepback);
+      if (PtrUInt(psource) >= PtrUInt(r_sourcemax)) then
+        Dec(psource, r_stepback);
     end;
   end;
 
@@ -360,10 +360,10 @@ R_DrawSurfaceBlock8_mip2
  // FIXME: make these locals?
  // FIXME: use delta rather than both right and left, like ASM?
       lightleft := r_lightptr^;
-      lightright := PCardinal(Integer(r_lightptr) + SizeOf(Cardinal))^;
-      Inc(Integer(r_lightptr), r_lightwidth * SizeOf(Cardinal));
+      lightright := PCardinal(PtrUInt(r_lightptr) + SizeOf(Cardinal))^;
+      Inc(r_lightptr, r_lightwidth);
       lightleftstep := _SAR(Integer(r_lightptr^) - lightleft, 2);
-      lightrightstep := _SAR(Integer(PCardinal(Integer(r_lightptr) + SizeOf(Cardinal))^) - lightright, 2);
+      lightrightstep := _SAR(Integer(PCardinal(PtrUInt(r_lightptr) + SizeOf(Cardinal))^) - lightright, 2);
 
       for i := 0 to 3 do
       begin
@@ -379,14 +379,14 @@ R_DrawSurfaceBlock8_mip2
           Inc(light, lightstep);
         end;
 
-        Inc(Integer(psource), sourcetstep);
+        Inc(psource, sourcetstep);
         Inc(lightright, lightrightstep);
         Inc(lightleft, lightleftstep);
-        Inc(Integer(prowdest), surfrowbytes);
+        Inc(prowdest, surfrowbytes);
       end;
 
-      if (Integer(psource) >= Integer(r_sourcemax)) then
-        Dec(Integer(psource), r_stepback);
+      if (PtrUInt(psource) >= PtrUInt(r_sourcemax)) then
+        Dec(psource, r_stepback);
     end;
   end;
 
@@ -414,10 +414,10 @@ R_DrawSurfaceBlock8_mip3
  // FIXME: make these locals?
  // FIXME: use delta rather than both right and left, like ASM?
       lightleft := r_lightptr^;
-      lightright := PCardinal(Integer(r_lightptr) + SizeOf(Cardinal))^;
-      Inc(Integer(r_lightptr), r_lightwidth * SizeOf(Cardinal));
+      lightright := PCardinal(PtrUInt(r_lightptr) + SizeOf(Cardinal))^;
+      Inc(r_lightptr, r_lightwidth);
       lightleftstep := _SAR(Integer(r_lightptr^) - lightleft, 1);
-      lightrightstep := _SAR(Integer(PCardinal(Integer(r_lightptr) + SizeOf(Cardinal))^) - lightright, 1);
+      lightrightstep := _SAR(Integer(PCardinal(PtrUInt(r_lightptr) + SizeOf(Cardinal))^) - lightright, 1);
 
       for i := 0 to 1 do
       begin
@@ -433,14 +433,14 @@ R_DrawSurfaceBlock8_mip3
           Inc(light, lightstep);
         end;
 
-        Inc(Integer(psource), sourcetstep);
+        Inc(psource, sourcetstep);
         Inc(lightright, lightrightstep);
         Inc(lightleft, lightleftstep);
-        Inc(Integer(prowdest), surfrowbytes);
+        Inc(prowdest, surfrowbytes);
       end;
 
-      if (Integer(psource) >= Integer(r_sourcemax)) then
-        Dec(Integer(psource), r_stepback);
+      if (PtrUInt(psource) >= PtrUInt(r_sourcemax)) then
+        Dec(psource, r_stepback);
     end;
   end;
 {$ENDIF}
@@ -531,7 +531,7 @@ D_SCAlloc
       ri.Sys_Error(ERR_FATAL, PChar('D_SCAlloc: bad cache size ' + IntToStr(size)));
 
 // Don't know if this generates an error but lets see :-)
-    size := Integer(@(surfcache_p(0)^.data[size]));
+    size := Integer(PtrUInt(@(surfcache_p(0)^.data[size])));
     size := (size + 3) and (not 3);
     if (size > sc_size) then
       ri.Sys_Error(ERR_FATAL, PChar('D_SCAlloc: ' + IntToStr(size) + ' > cache size of ' + IntToStr(sc_size)));
@@ -539,7 +539,7 @@ D_SCAlloc
 // if there is not size bytes after the rover, reset to the start
     wrapped_this_time := false;
 
-    if (sc_rover = nil) or ((Integer(sc_rover) - Integer(sc_base)) > sc_size - size) then
+    if (sc_rover = nil) or ((PtrUInt(sc_rover) - PtrUInt(sc_base)) > sc_size - size) then
     begin
       if (sc_rover <> nil) then
       begin
@@ -569,7 +569,7 @@ D_SCAlloc
 // create a fragment out of any leftovers
     if (new^.size - size > 256) then
     begin
-      sc_rover := surfcache_p(Integer(new) + size);
+      sc_rover := surfcache_p(PtrUInt(new) + PtrUInt(size));
       sc_rover^.size := new^.size - size;
       sc_rover^.next := new^.next;
       sc_rover^.width := 0;
@@ -589,7 +589,7 @@ D_SCAlloc
 
     if (d_roverwrapped) then
     begin
-      if (wrapped_this_time or (Integer(sc_rover) >= Integer(d_initial_rover))) then
+      if (wrapped_this_time or (PtrUInt(sc_rover) >= PtrUInt(d_initial_rover))) then
         r_cache_thrash := true;
     end
     else
@@ -614,9 +614,9 @@ begin
   test := sc_base;
   while (test <> nil) do
 	begin
-		if (Integer(test) = Integer(sc_rover)) then
+		if (PtrUInt(test) = PtrUInt(sc_rover)) then
 			ri.Con_Printf(PRINT_ALL,'ROVER:');
-		ri.Con_Printf(PRINT_ALL,'%d : %d bytes. %d width', Integer(test), test^.size, test^.width);
+		ri.Con_Printf(PRINT_ALL,'%d : %d bytes. %d width', PtrUInt(test), test^.size, test^.width);
     test := test^.next;
 	end;
 end;
@@ -679,10 +679,10 @@ D_CacheSurface
 // if the surface is animating or flashing, flush the cache
 //
     r_drawsurf.image := R_TextureAnimation(surface^.texinfo);
-    r_drawsurf.lightadj[0] := Trunc(lightstyle_p(Integer(r_newrefdef.lightstyles) + (surface^.styles[0] * SizeOf(lightstyle_t)))^.white * 128);
-    r_drawsurf.lightadj[1] := Trunc(lightstyle_p(Integer(r_newrefdef.lightstyles) + (surface^.styles[1] * SizeOf(lightstyle_t)))^.white * 128);
-    r_drawsurf.lightadj[2] := Trunc(lightstyle_p(Integer(r_newrefdef.lightstyles) + (surface^.styles[2] * SizeOf(lightstyle_t)))^.white * 128);
-    r_drawsurf.lightadj[3] := Trunc(lightstyle_p(Integer(r_newrefdef.lightstyles) + (surface^.styles[3] * SizeOf(lightstyle_t)))^.white * 128);
+    r_drawsurf.lightadj[0] := Trunc(lightstyle_p(PtrUInt(r_newrefdef.lightstyles) + (surface^.styles[0] * SizeOf(lightstyle_t)))^.white * 128);
+    r_drawsurf.lightadj[1] := Trunc(lightstyle_p(PtrUInt(r_newrefdef.lightstyles) + (surface^.styles[1] * SizeOf(lightstyle_t)))^.white * 128);
+    r_drawsurf.lightadj[2] := Trunc(lightstyle_p(PtrUInt(r_newrefdef.lightstyles) + (surface^.styles[2] * SizeOf(lightstyle_t)))^.white * 128);
+    r_drawsurf.lightadj[3] := Trunc(lightstyle_p(PtrUInt(r_newrefdef.lightstyles) + (surface^.styles[3] * SizeOf(lightstyle_t)))^.white * 128);
 
 //
 // see if the cache holds apropriate data
@@ -690,7 +690,7 @@ D_CacheSurface
     cache := surface^.cachespots[miplevel];
 
     if ((cache <> nil) and ((cache^.dlight = 0) and (surface^.dlightframe <> r_framecount)) and
-      (Integer(cache^.image) = Integer(r_drawsurf.image)) and
+      (PtrUInt(cache^.image) = PtrUInt(r_drawsurf.image)) and
       (cache^.lightadj[0] = r_drawsurf.lightadj[0]) and
       (cache^.lightadj[1] = r_drawsurf.lightadj[1]) and
       (cache^.lightadj[2] = r_drawsurf.lightadj[2]) and

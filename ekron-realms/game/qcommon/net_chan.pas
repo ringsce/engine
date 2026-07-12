@@ -31,7 +31,7 @@
 {    Now all external dependencies are cleaned up.                           }
 {                                                                            }
 {----------------------------------------------------------------------------}
-{$IFDEF WIN32}
+{$IFDEF MSWINDOWS}
 {$INCLUDE ../Jedi.inc}
 {$ELSE}
 {$INCLUDE ../Jedi.inc}
@@ -49,7 +49,7 @@ uses
   Q_Shared,
   Common
   {$IFNDEF COMPILER6_UP}
-  {$IFDEF WIN32}
+  {$IFDEF MSWINDOWS}
   ,Windows
   {$ENDIF}
   {$ENDIF};
@@ -129,18 +129,25 @@ function Netchan_Process(var chan: netchan_t; var msg: sizebuf_t): qboolean;
 
 function Netchan_CanReliable(const chan: netchan_t): qboolean;
 
+function NET_AdrToString(const adr: netadr_t): PChar;
+
 implementation
 
 uses
   SysUtils,
   CVar
-{$IFDEF WIN32}
+{$IFDEF MSWINDOWS}
   ,net_wins
   ,q_shwin
-{$ENDIF}
-{$IFDEF LINUX}
+{$ELSE}
+  {$IFDEF DARWIN}
+  ,net_udp
+  ,q_shmac
+  ,Sockets
+  {$ELSE}
   ,net_udp
   ,q_shlinux
+  {$ENDIF}
 {$ENDIF}
   ;
 
@@ -161,9 +168,16 @@ begin
 end;
 
 (* AdrtoString *)
-function NET_AdrToString(const adr: netadr_t): AnsiString;
+var
+  net_adr_string: array[0..63] of Char;
+
+function NET_AdrToString(const adr: netadr_t): PChar;
+var
+  s: AnsiString;
 begin
-  Result := Format('%d.%d.%d.%d:%d', [adr.ip[0], adr.ip[1], adr.ip[2], adr.ip[3], adr.port]);
+  s := Format('%d.%d.%d.%d:%d', [adr.ip[0], adr.ip[1], adr.ip[2], adr.ip[3], htons(adr.port)]);
+  StrPLCopy(net_adr_string, s, SizeOf(net_adr_string) - 1);
+  Result := @net_adr_string[0];
 end;
 
 procedure NET_SendPacket(socket: Integer; length: Integer; data: Pointer; const adr: netadr_t);
@@ -234,7 +248,10 @@ const
   string_: array[0..MAX_MSGLEN - 5] of Char = #0;
 {$IFDEF COMPILER6_UP}{$WRITEABLECONST OFF}{$ENDIF}
 begin
-  DelphiStrFmt(string_, format_, args);
+  if High(args) >= 0 then
+    DelphiStrFmtCore(string_, format_, @args[0], High(args))
+  else
+    DelphiStrFmtCore(string_, format_, nil, -1);
   Netchan_OutOfBand(net_socket, adr, StrLen(string_), PByte(@string_[0]));
 end;
 
@@ -247,8 +264,9 @@ called to open a channel to a remote system
 *}
 procedure Netchan_Setup(sock: netsrc_t; chan: netchan_p; adr: netadr_t; qport: Integer);
 var
-  curtime: Integer; // Declare curtime if it is not globally defined
+  curtime: Integer;
 begin
+  curtime := Sys_Milliseconds;
   // Initialize the netchan structure
   FillChar(chan^, SizeOf(chan^), 0);
 
@@ -314,10 +332,10 @@ var
   send_buf: array[0..MAX_MSGLEN - 1] of Byte;
   send_reliable: qboolean;
   w1, w2: Cardinal;
-  curtime: Integer; // Declare curtime if it is not globally defined
+  curtime: Integer;
 begin
-  // Initialize curtime (if not globally defined)
-  curtime := Sys_Milliseconds; // Assuming Sys_Milliseconds returns the current time
+  FillChar(send, SizeOf(send), 0);
+  curtime := Sys_Milliseconds;
 
   // Check for message overflow
   if chan.message.overflowed then

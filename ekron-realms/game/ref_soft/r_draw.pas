@@ -96,7 +96,7 @@ begin
   end
   else
   begin
-    inc(Integer(name), SizeOf(name[0])); // CAK - much shorter code!
+    inc(name, 1); // CAK - much shorter code!
     image := R_FindImage(name, it_pic);
   end;
 
@@ -217,18 +217,18 @@ begin
 
   row := num shr 4; // CAK - changed DIV to SHR - the answer would have been wrong!!!
   col := num and 15;
-  source := PByteArray(Integer(draw_chars^.pixels[0]) + (row shl 10) + (col shl 3));
+  source := PByteArray(PtrUInt(draw_chars^.pixels[0]) + PtrUInt((row shl 10) + (col shl 3)));
 
   if (y < 0) then // CAK - missing then
   begin // clipped
     drawline := 8 + y;
-    Integer(source) := Integer(source) - (128 * y);
+    source := PByteArray(PtrUInt(source) - PtrUInt(128 * y));
     y := 0;
   end
   else
     drawline := 8;
 
-  dest := PByteArray(Integer(vid.buffer) + (y * vid.rowbytes) + x);
+  dest := PByteArray(PtrUInt(vid.buffer) + PtrUInt((y * vid.rowbytes) + x));
   while (drawline <> 0) do
   begin
     if source^[0] <> TRANSPARENT_COLOR then
@@ -248,8 +248,8 @@ begin
     if source^[7] <> TRANSPARENT_COLOR then
       dest^[7] := source^[7];
 
-    source := PByteArray(Integer(Source) + 128);
-    dest := PByteArray(Integer(dest) + vid.rowbytes);
+    source := PByteArray(PtrUInt(Source) + 128);
+    dest := PByteArray(PtrUInt(dest) + PtrUInt(vid.rowbytes));
     drawline := drawline - 1;
   end;
 
@@ -306,11 +306,11 @@ begin
   else
     skip := 0;
 
-  dest := Ptr(LongInt(vid.buffer) + y * vid.rowbytes + x);
+  dest := PByte(PtrUInt(vid.buffer) + PtrUInt(y * vid.rowbytes + x));
   for v := 0 to height - 1 do
   begin
     sv := ((skip + v) * pic^.height) div h;
-    source := PByte(Integer(pic^.pixels[0]) + sv * pic^.width);
+    source := PByte(PtrUInt(pic^.pixels[0]) + PtrUInt(sv * pic^.width));
     if w = pic^.width then
       move(source^, Dest^, w)
     else
@@ -331,7 +331,7 @@ begin
         Inc(u, 4);
       end;
     end;
-    Inc(Integer(dest), vid.rowbytes);
+    Inc(dest, vid.rowbytes);
   end;
 end;
 
@@ -398,22 +398,22 @@ begin
     exit; // ri.Sys_Error (ERR_FATAL,"Draw_Pic: bad coordinates");
   end;
   height := pic^.height;
-  source := cPtrByte(Integer(pic^.pixels[0]));
+  source := cPtrByte(PtrUInt(pic^.pixels[0]));
   if (y < 0) then
   begin
     height := height + y;
-    source := cPtrByte(Integer(source) + pic^.width * -y);
+    source := cPtrByte(PtrUInt(source) + pic^.width * -y);
     y := 0;
   end;
 
-  dest := cPtrByte(Integer(vid.buffer) + y * vid.rowbytes + x);
+  dest := cPtrByte(PtrUInt(vid.buffer) + y * vid.rowbytes + x);
   if not pic^.transparent then
   begin
     for v := 0 to height - 1 do
     begin
       Move(source^, dest^, pic^.width);
-      dest := cPtrByte(Integer(dest) + vid.rowbytes);
-      source := cPtrByte(Integer(source) + pic^.width);
+      dest := cPtrByte(PtrUInt(dest) + vid.rowbytes);
+      source := cPtrByte(PtrUInt(source) + pic^.width);
     end;
   end
   else
@@ -428,8 +428,8 @@ begin
           if tbyte <> TRANSPARENT_COLOR then
             dest^[u] := tbyte;
         end;
-        dest := cPtrByte(Integer(dest) + vid.rowbytes);
-        source := cPtrByte(Integer(source) + pic^.width);
+        dest := cPtrByte(PtrUInt(dest) + vid.rowbytes);
+        source := cPtrByte(PtrUInt(source) + pic^.width);
       end;
     end
     else
@@ -465,8 +465,8 @@ begin
             dest^[u + 7] := tbyte;
           Inc(u, 8);
         end;
-        dest := cPtrByte(Integer(dest) + vid.rowbytes);
-        source := cPtrByte(Integer(source) + pic^.width);
+        dest := cPtrByte(PtrUInt(dest) + vid.rowbytes);
+        source := cPtrByte(PtrUInt(source) + pic^.width);
       end;
     end;
   end;
@@ -509,13 +509,13 @@ begin
     if pic <> nil then
     begin
       x2 := x + w;
-      pdest := cPtrByte(Integer(vid.buffer) + y * vid.rowbytes);
+      pdest := cPtrByte(PtrUInt(vid.buffer) + y * vid.rowbytes);
       for i := 0 to h - 1 do
       begin
-        psrc := cPtrByte(Integer(pic^.pixels[0]) + pic^.width * ((i + y) and 63));
+        psrc := cPtrByte(PtrUInt(pic^.pixels[0]) + pic^.width * ((i + y) and 63));
         for j := x to x2 - 1 do
           pdest^[j] := psrc^[j and 63];
-        pdest := cPtrByte(Integer(pdest) + vid.rowbytes);
+        pdest := cPtrByte(PtrUInt(pdest) + vid.rowbytes);
       end;
     end
     else
@@ -552,12 +552,12 @@ begin
   end;
   if not ((w < 0) or (h < 0)) then
   begin
-    dest := cPtrByte(Integer(vid.buffer) + y * vid.rowbytes + x);
+    dest := cPtrByte(PtrUInt(vid.buffer) + y * vid.rowbytes + x);
     for v := 0 to h - 1 do
     begin
       for u := 0 to w - 1 do
         dest^[u] := c;
-      dest := cPtrByte(Integer(dest) + vid.rowbytes);
+      dest := cPtrByte(PtrUInt(dest) + vid.rowbytes);
     end;
   end;
 end;
@@ -577,7 +577,7 @@ var
 begin
   for y := 0 to vid.height - 1 do
   begin
-    pbuf := cPtrByte(Integer(vid.buffer) + vid.rowbytes * y);
+    pbuf := cPtrByte(PtrUInt(vid.buffer) + vid.rowbytes * y);
     t := (y and 1) shl 1;
     for x := 0 to vid.width - 1 do
     begin

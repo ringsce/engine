@@ -66,6 +66,16 @@
         <Filename Value="udp_client.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
+      <Unit>
+        <Filename Value="sdlintroreader.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="SDLIntroReader"/>
+      </Unit>
+      <Unit>
+        <Filename Value="sdlpk4assets.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="SDLPK4Assets"/>
+      </Unit>
     </Units>
   </ProjectOptions>
   <CompilerOptions>

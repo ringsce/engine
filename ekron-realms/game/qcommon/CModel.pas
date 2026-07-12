@@ -31,7 +31,7 @@
 {----------------------------------------------------------------------------}
 // cmodel.c -- model loading
 
-{$IFDEF WIN32}
+{$IFDEF MSWINDOWS}
 {$INCLUDE ..\Jedi.inc}
 {$ELSE}
 {$INCLUDE ../Jedi.inc}
@@ -48,7 +48,7 @@ interface
 uses
   DelphiTypes,
   qfiles,
-  {$IFDEF WIN32}
+  {$IFDEF MSWINDOWS}
   Windows,
   {$ENDIF}
   q_shared,
@@ -56,7 +56,7 @@ uses
 
 type
   pcmodel_t = ^cmodel_t;   // alias, if not already present
-  qboolean  = Boolean;     // engine’s bool
+  qboolean  = LongBool;     // engine’s bool
 const
   BASEDIRNAME = 'baseq2'; // Standard Pascal string literal
   const COM_DEBUG: PChar = 'some_string';
@@ -102,7 +102,7 @@ procedure CM_SetAreaPortalState(portalnum: LongInt; open: qboolean); cdecl;
 function CM_AreasConnected(area1, area2: Integer): qboolean; cdecl;
 
 function CM_WriteAreaBits(buffer: PByte; area: Integer): Integer;
-function CM_HeadnodeVisible(nodenum: LongInt; visbits: PByteArray): Boolean;
+function CM_HeadnodeVisible(nodenum: LongInt; visbits: PByteArray): qboolean;
 procedure CM_WritePortalState(var file_: integer);
 procedure CM_ReadPortalState(var file_: integer);
 
@@ -235,7 +235,7 @@ var
   out_: cmodel_p;
   i, j, count: Integer;
 begin
-  in_ := Pointer(Integer(cmod_base) + l.fileofs);
+  in_ := Pointer(PtrUInt(cmod_base) + l.fileofs);
 
   if (l^.filelen mod SizeOf(in_^)) <> 0 then
     Com_Error(ERR_DROP, 'MOD_LoadBmodel: funny lump size', []);
@@ -276,7 +276,7 @@ var
   out_: mapsurface_p;
   i, count: Integer;
 begin
-  in_ := Pointer(Integer(cmod_base) + l.fileofs);
+  in_ := Pointer(PtrUInt(cmod_base) + l.fileofs);
 
   if (l^.filelen mod SizeOf(in_^)) <> 0 then
     Com_Error(ERR_DROP, 'MOD_LoadBmodel: funny lump size', []);
@@ -314,7 +314,7 @@ var
   out_: cnode_p;
   i, j, count: Integer;
 begin
-  in_ := Pointer(Integer(cmod_base) + l^.fileofs);
+  in_ := Pointer(PtrUInt(cmod_base) + l^.fileofs);
   if (l^.filelen mod SizeOf(in_^)) <> 0 then
     Com_Error(ERR_DROP, 'MOD_LoadBmodel: funny lump size', []);
   count := l^.filelen div SizeOf(in_^);
@@ -354,7 +354,7 @@ var
   out_: cbrush_p;
   i, count: Integer;
 begin
-  in_ := Pointer(Integer(cmod_base) + l^.fileofs);
+  in_ := Pointer(PtrUInt(cmod_base) + l^.fileofs);
   if (l^.filelen mod SizeOf(in_^)) <> 0 then
     Com_Error(ERR_DROP, 'MOD_LoadBmodel: funny lump size', []);
   count := l^.filelen div SizeOf(in_^);
@@ -390,7 +390,7 @@ var
   in_: dleaf_p;
   count: Integer;
 begin
-  in_ := Pointer(Integer(cmod_base) + l^.fileofs);
+  in_ := Pointer(PtrUInt(cmod_base) + l^.fileofs);
   if (l^.filelen mod SizeOf(in_^)) <> 0 then
     Com_Error(ERR_DROP, 'MOD_LoadBmodel: funny lump size', []);
   count := l^.filelen div SizeOf(in_^);
@@ -449,7 +449,7 @@ var
   count: Integer;
   bits: Integer;
 begin
-  in_ := Pointer(Integer(cmod_base) + l^.fileofs);
+  in_ := Pointer(PtrUInt(cmod_base) + l^.fileofs);
   if (l^.filelen mod SizeOf(in_^)) <> 0 then
     Com_Error(ERR_DROP, 'MOD_LoadBmodel: funny lump size', []);
   count := l^.filelen div SizeOf(in_^);
@@ -494,7 +494,7 @@ var
   in_: PWord;
   count: Integer;
 begin
-  in_ := Pointer(Integer(cmod_base) + l^.fileofs);
+  in_ := Pointer(PtrUInt(cmod_base) + l^.fileofs);
   if (l^.filelen mod SizeOf(in_^)) <> 0 then
     Com_Error(ERR_DROP, 'MOD_LoadBmodel: funny lump size', []);
   count := l^.filelen div SizeOf(in_^);
@@ -530,7 +530,7 @@ var
   count: Integer;
   num: Integer;
 begin
-  in_ := Pointer(Integer(cmod_base) + l^.fileofs);
+  in_ := Pointer(PtrUInt(cmod_base) + l^.fileofs);
   if (l^.filelen mod SizeOf(in_^)) <> 0 then
     Com_Error(ERR_DROP, 'MOD_LoadBmodel: funny lump size', []);
   count := l^.filelen div SizeOf(in_^);
@@ -568,7 +568,7 @@ var
   in_: darea_p;
   count: Integer;
 begin
-  in_ := Pointer(Integer(cmod_base) + l^.fileofs);
+  in_ := Pointer(PtrUInt(cmod_base) + l^.fileofs);
   if (l .filelen mod SizeOf(in_^)) <> 0 then
     Com_Error(ERR_DROP, 'MOD_LoadBmodel: funny lump size', []);
   count := l^.filelen div SizeOf(in_^);
@@ -603,7 +603,7 @@ var
   in_: dareaportal_p;
   count: Integer;
 begin
-  in_ := Pointer(Integer(cmod_base) + l^.fileofs);
+  in_ := Pointer(PtrUInt(cmod_base) + l^.fileofs);
   if (l^.filelen mod SizeOf(in_^)) <> 0 then
     Com_Error(ERR_DROP, 'MOD_LoadBmodel: funny lump size', []);
   count := l^.filelen div SizeOf(in_^);
@@ -637,7 +637,7 @@ begin
   if (l^.filelen > MAX_MAP_VISIBILITY) then
     Com_Error(ERR_DROP, 'Map has too large visibility lump', []);
 
-  Move(Pointer(Integer(cmod_base) + l^.fileofs)^, map_visibility, l^.filelen);
+  Move(Pointer(PtrUInt(cmod_base) + l^.fileofs)^, map_visibility, l^.filelen);
 
   map_vis^.numclusters := LittleLong(map_vis^.numclusters);
   for i := 0 to map_vis^.numclusters - 1 do
@@ -659,7 +659,7 @@ begin
   if (l^.filelen > MAX_MAP_ENTSTRING) then
     Com_Error(ERR_DROP, 'Map has too large entity lump', []);
 
-  Move(Pointer(Cardinal(cmod_base) + l^.fileofs)^, map_entitystring, l^.filelen);
+  Move(Pointer(PtrUInt(cmod_base) + l^.fileofs)^, map_entitystring, l^.filelen);
 end;
 
 // In your implementation section, this is how CM_LoadMap's header should look
@@ -1698,9 +1698,9 @@ begin
     Inc(in_);
     c := in_^;
     Inc(in_);
-    if ((Integer(out_p) - Integer(out_)) + c > row) then
+    if ((PtrUInt(out_p) - PtrUInt(out_)) + c > row) then
     begin
-      c := row - (Integer(out_p) - Integer(out_));
+      c := row - (PtrUInt(out_p) - PtrUInt(out_));
       Com_DPrintf('warning: Vis decompression overrun'#10, []);
     end;
 
@@ -1710,7 +1710,7 @@ begin
       Inc(out_p);
       Dec(c);
     end;
-  until (Integer(out_p) - Integer(out_) >= row);
+  until (PtrUInt(out_p) - PtrUInt(out_) >= row);
 end;
 
 var

@@ -188,6 +188,10 @@ function EDICT_NUM(n: integer): edict_p;
 const
   SV_OUTPUTBUF_LENGTH = MAX_MSGLEN - 16;
 
+var
+  svs: server_static_t;
+  sv: server_t;
+
 implementation
 
 uses
@@ -195,12 +199,12 @@ uses
 
 function EDICT_NUM(n: integer): edict_p;
 begin
-  Result := Pointer(Cardinal(ge.Edicts) + ge.Edict_size * n);
+  Result := Pointer(PtrUInt(ge.Edicts) + ge.Edict_size * PtrUInt(n));
 end;
 
 function NUM_FOR_EDICT(e: edict_p): Integer;
 begin
-  Result := (Cardinal(e) - Cardinal(ge.Edicts)) div ge.Edict_size;
+  Result := (PtrUInt(e) - PtrUInt(ge.Edicts)) div ge.Edict_size;
 end;
 
 end.

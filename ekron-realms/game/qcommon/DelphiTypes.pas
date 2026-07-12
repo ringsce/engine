@@ -2,7 +2,7 @@ unit DelphiTypes;
 
 interface
 
-{$IFDEF WIN32}
+{$IFDEF MSWINDOWS}
 {$INCLUDE ..\Jedi.inc}
 {$ELSE}
 {$INCLUDE ../Jedi.inc}

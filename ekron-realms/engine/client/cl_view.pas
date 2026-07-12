@@ -84,17 +84,20 @@ implementation
 uses
   cl_scrn,
   cl_main,
-  {$IFDEF WIN32}
+  {$IFDEF MSWINDOWS}
   sys_win,
   q_shwin,
-  cd_win,
   vid_dll,
   {$ENDIF}
   {$IFDEF LINUX}
   sys_linux,
   q_shlinux,
-  cd_sdl,
   vid_so,
+  {$ENDIF}
+  {$IFDEF DARWIN}
+  sys_mac,
+  q_shmac,
+  vid_macos,
   {$ENDIF}
   CModel,
     CPas,
@@ -105,6 +108,7 @@ uses
     cl_ents,
     CVar,
     Console,
+    vid_h,
     sysutils,
     math;
 
@@ -438,10 +442,6 @@ begin
   SCR_UpdateScreen();
   cl.refresh_prepped := true;
   cl.force_refdef := true;              // make sure we have a valid refdef
-
-  // start the cd track
-  CDAudio_Play(atoi(cl.configstrings[CS_CDTRACK]), true);
-
 end;
 
 {

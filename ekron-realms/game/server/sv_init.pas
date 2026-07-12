@@ -46,10 +46,6 @@ function SV_ModelIndex(name: PChar): Integer; cdecl;
 function SV_SoundIndex(name: PChar): Integer; cdecl;
 function SV_ImageIndex(name: PChar): Integer; cdecl;
 
-var
-  svs: server_static_t;                 // persistant server info
-  sv: server_t;                         // local server
-
 implementation
 
 uses
@@ -63,7 +59,7 @@ uses
   Cmd,
   cl_main,
   cl_scrn,
-  {$IFDEF WIN32}
+  {$IFDEF MSWINDOWS}
   net_wins,
   {$ELSE}
   net_udp,
@@ -427,11 +423,7 @@ begin
   // heartbeats will always be sent to the id master
   svs.last_heartbeat := -99999;
   Com_sprintf(idmaster, sizeof(idmaster), '192.246.40.37:%d', [PORT_MASTER]);
-  {$IFDEF WIN32}
   NET_StringToAdr(idmaster, master_adr[0]);
-  {$ELSE}
-  NET_StringToAdr(idmaster, @master_adr[0]);
-  {$ENDIF}
   // Init game
   SV_InitGameProgs;
   for i := 0 to Trunc(maxclients.value) - 1 do

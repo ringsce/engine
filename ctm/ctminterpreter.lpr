@@ -30,7 +30,26 @@ program CTMInterpreter;
 (*$mode objfpc*)(*$H+*)
 
 uses
-  SysUtils, Classes, Math, StrUtils, Variants, Process,
+  { cmem must be the very first unit. It routes ansistring/heap
+    allocations through the C library allocator so that TCTMValue
+    records (which contain an ansistring field) can safely cross
+    the dllopen/soopen shared-library boundary and survive
+    dllclose/soclose, and so they can be shared safely between
+    kayte tasks via shareset/shareget. Any native plugin library
+    built for dllcall/socall must also use cmem first.
+
+    cthreads must come right after cmem (NOT before it — installing
+    cmem's memory manager after cthreads has wrapped the default one
+    causes heap corruption/crashes once multiple threads free
+    ansistrings). On Linux/macOS, cthreads swaps in the pthread-based
+    RTL needed for TThread (used by spawn/threadjoin, see "Threading"
+    section). Windows has native thread support built in, so it's
+    skipped there. }
+  cmem,
+  {$IFDEF UNIX}
+  cthreads,
+  {$ENDIF}
+  SysUtils, Classes, SyncObjs, Math, StrUtils, Variants, Process, DynLibs,
   fphttpclient, opensslsockets,
   (* Plugin infrastructure *)
   CTMPluginAPI, PluginManager,
@@ -48,19 +67,29 @@ const
   PLUGINS_REPO_URL = 'https://github.com/ringsce/plugins.git';
   PLUGINS_DIR      = 'plugins';
 
-  NativeKeywords: array[0..19] of string = (
+  NativeKeywords: array[0..21] of string = (
     'let', 'print', 'pull', 'update', 'if', 'end',
     'function', 'return', 'var',
     'for', 'foreach', 'in', 'while',
     'break', 'continue',
     'try', 'catch', 'finally', 'throw',
-    'import'
+    'import',
+    'sub', 'option'
   );
 
-var
+{ threadvar: each spawned kayte task (see "Threading" section below)
+  gets its own independent lexer position, so tasks never interfere
+  with each other's parse state. }
+threadvar
   GSource  : string;
   GPos     : Integer;
   GCurrent : TToken;
+
+  { Option Explicit (off by default): when On, assigning to a name with
+    bare "name = expr" that hasn't been declared via let/var/sub-param
+    raises an error instead of silently auto-declaring it. Per-task
+    like the other lexer/interpreter state above. }
+  GOptionExplicit: Boolean;
 
 (* ============================================================
   Symbol table
@@ -74,9 +103,12 @@ type
     Val  : TCTMValue;
   end;
 
-var
+{ threadvar: each kayte task has its own symbol table — local
+  variables are never shared between tasks. Use shareset/shareget
+  (see "Threading" section) to pass data between tasks. }
+threadvar
   GSymbols : array[0..MAX_SYMBOLS - 1] of TSymbolEntry;
-  GSymCount: Integer = 0;
+  GSymCount: Integer;
 
 function SymFind(const Name: string): Integer;
 var
@@ -143,6 +175,13 @@ begin
   Result := -1;
 end;
 
+{ Forward declaration moved up here (out of the InterpEvalExpr/
+  InterpExecuteStatement mutual-recursion block below) so the
+  Threading section can spawn kayte tasks that call CallFunction
+  before InitBuiltins runs. }
+function CallFunction(FuncIdx: Integer;
+                       const ArgVals: array of TCTMValue): TCTMValue; forward;
+
 (* ============================================================
   Return signal — raised by 'return', caught by CallFunction
   ============================================================ *)
@@ -192,9 +231,14 @@ begin
   Items[High(Items)] := V;
 end;
 
-var
+{ threadvar: each kayte task has its own array heap. Array handles
+  (IsArray TCTMValue values) are indexes into THIS table and are
+  only meaningful within the task that created them — do not pass
+  arrays between tasks via spawn arguments, return values, or
+  shareset/shareget. }
+threadvar
   GArrayHeap : array[0..MAX_ARRAYS - 1] of TCTMArray;
-  GArrayCount: Integer = 0;
+  GArrayCount: Integer;
 
 function NewArray: Integer;
 begin
@@ -572,10 +616,398 @@ begin
   Result := CTMStr(S);
 end;
 
+(* ============================================================
+  Dynamic library FFI ("just in time" linking)
+  ------------------------------------------------------------
+  Loads a .dll / .so / .dylib at runtime and calls exported
+  functions matching the TBuiltinFnC signature:
+
+    function MyFunc(const Args: array of TCTMValue): TCTMValue; cdecl;
+
+  dllopen/soopen  (path)                -> handle
+  dllcall/socall  (handle, name, ...)   -> result
+  dllclose/soclose(handle)              -> 1 / 0
+
+  dll* and so* are aliases of the same cross-platform loader
+  (FPC's DynLibs unit transparently handles .dll/.so/.dylib);
+  both names are provided so scripts can match the host
+  platform's naming convention.
+  ============================================================ *)
+const
+  MAX_LIBHANDLES = 32;
+
+{ threadvar: each kayte task opens and closes its own native
+  libraries — handles are not valid across tasks. }
+threadvar
+  GLibHandles    : array[0..MAX_LIBHANDLES - 1] of TLibHandle;
+  GLibHandleCount: Integer;
+
+function FFI_Open(const Args: array of TCTMValue): TCTMValue;
+var
+  Path: string;
+  H   : TLibHandle;
+begin
+  Path := CTMValueToStr(BArg(Args, 0));
+  H := LoadLibrary(Path);
+  if H = NilHandle then
+    Exit(CTMErr('Failed to load library: ' + Path));
+  if GLibHandleCount >= MAX_LIBHANDLES then
+  begin
+    UnloadLibrary(H);
+    Exit(CTMErr('Library handle table overflow'));
+  end;
+  GLibHandles[GLibHandleCount] := H;
+  Result := CTMInt(GLibHandleCount);
+  Inc(GLibHandleCount);
+end;
+
+function FFI_Call(const Args: array of TCTMValue): TCTMValue;
+var
+  HIdx    : Integer;
+  FuncName: string;
+  Proc    : Pointer;
+  Fn      : TBuiltinFnC;
+  CallArgs: array of TCTMValue;
+  I       : Integer;
+begin
+  HIdx := BArg(Args, 0).IVal;
+  if (HIdx < 0) or (HIdx >= GLibHandleCount) or (GLibHandles[HIdx] = NilHandle) then
+    Exit(CTMErr('Invalid library handle'));
+  FuncName := CTMValueToStr(BArg(Args, 1));
+  Proc := GetProcedureAddress(GLibHandles[HIdx], FuncName);
+  if Proc = nil then
+    Exit(CTMErr('Symbol not found: ' + FuncName));
+  Fn := TBuiltinFnC(Proc);
+  if Length(Args) > 2 then
+  begin
+    SetLength(CallArgs, Length(Args) - 2);
+    for I := 2 to High(Args) do
+      CallArgs[I - 2] := Args[I];
+    Result := Fn(@CallArgs[0], Length(CallArgs));
+  end
+  else
+    Result := Fn(nil, 0);
+end;
+
+function FFI_Close(const Args: array of TCTMValue): TCTMValue;
+var
+  HIdx: Integer;
+begin
+  HIdx := BArg(Args, 0).IVal;
+  if (HIdx < 0) or (HIdx >= GLibHandleCount) or (GLibHandles[HIdx] = NilHandle) then
+    Exit(CTMInt(0));
+  if UnloadLibrary(GLibHandles[HIdx]) then
+  begin
+    GLibHandles[HIdx] := NilHandle;
+    Result := CTMInt(1);
+  end
+  else
+    Result := CTMInt(0);
+end;
+
+function Builtin_dllopen (const Args: array of TCTMValue): TCTMValue;
+begin Result := FFI_Open(Args); end;
+
+function Builtin_dllcall (const Args: array of TCTMValue): TCTMValue;
+begin Result := FFI_Call(Args); end;
+
+function Builtin_dllclose(const Args: array of TCTMValue): TCTMValue;
+begin Result := FFI_Close(Args); end;
+
+function Builtin_soopen  (const Args: array of TCTMValue): TCTMValue;
+begin Result := FFI_Open(Args); end;
+
+function Builtin_socall  (const Args: array of TCTMValue): TCTMValue;
+begin Result := FFI_Call(Args); end;
+
+function Builtin_soclose (const Args: array of TCTMValue): TCTMValue;
+begin Result := FFI_Close(Args); end;
+
+(* ============================================================
+  Threading — pre-emptive M:N kayte tasks
+  ------------------------------------------------------------
+  "M:N" here means M kayte-level tasks (each spawn() call)
+  scheduled across N native OS threads — one OS thread per
+  task, pre-emptively scheduled by the operating system across
+  all available cores, on Windows, Linux, and macOS alike
+  (FPC's Classes.TThread + cthreads/SyncObjs).
+
+  Each task gets its OWN copy of the per-task interpreter state
+  (symbol table, lexer position, array heap, FFI handles — all
+  declared as "threadvar" earlier in this file), so tasks never
+  stomp on each other's locals. Function definitions (GFuncs)
+  and built-ins (GBuiltins) are populated once at start-up and
+  shared read-only across tasks.
+
+    spawn(fnName, arg1, ...)  -> task handle (int)
+    threadjoin(handle)        -> blocks until the task finishes
+                                  and returns its result (or an
+                                  error value if it threw)
+    threadsleep(ms)           -> pause the CURRENT task
+    threadcount()             -> number of logical CPUs (the "N")
+
+  Cross-task data sharing (since each task's symbol table is
+  private):
+    shareset(key, value)      -> store a value in a shared,
+                                  mutex-protected table
+    shareget(key)             -> read it back from any task
+
+    mutexnew()                 -> mutex handle (int)
+    mutexlock(handle)          -> blocks until acquired
+    mutexunlock(handle)        -> releases
+
+  Caveat: array values (IsArray) are indexes into the creating
+  task's own array heap and are meaningless in another task —
+  only pass/share scalars (int, float, string, error) between
+  tasks via spawn arguments, return values, or shareset/shareget.
+  ============================================================ *)
+const
+  MAX_THREADS = 64;
+  MAX_SHARED  = 256;
+  MAX_MUTEXES = 32;
+
+type
+  TKayteThread = class(TThread)
+  public
+    FuncIdx  : Integer;
+    CallArgs : array of TCTMValue;
+    RetVal   : TCTMValue;
+    procedure Execute; override;
+  end;
+
+  TSharedEntry = record
+    Key  : string;
+    Val  : TCTMValue;
+  end;
+
+var
+  GThreads     : array[0..MAX_THREADS - 1] of TKayteThread;
+  GThreadCount : Integer = 0;
+  GThreadsLock : TCriticalSection;
+
+  GShared      : array[0..MAX_SHARED - 1] of TSharedEntry;
+  GSharedCount : Integer = 0;
+  GSharedLock  : TCriticalSection;
+
+  GMutexes     : array[0..MAX_MUTEXES - 1] of TCriticalSection;
+  GMutexCount  : Integer = 0;
+  GMutexesLock : TCriticalSection;
+
+procedure TKayteThread.Execute;
+begin
+  try
+    RetVal := CallFunction(FuncIdx, CallArgs);
+  except
+    on E: Exception do
+      RetVal := CTMErr('spawn: ' + E.Message);
+  end;
+end;
+
+function Builtin_spawn(const Args: array of TCTMValue): TCTMValue;
+var
+  FName   : string;
+  FIdx    : Integer;
+  CallArgs: array of TCTMValue;
+  I       : Integer;
+  Handle  : Integer;
+  T       : TKayteThread;
+  Overflow: Boolean;
+begin
+  if Length(Args) < 1 then
+    Exit(CTMErr('spawn: expected a function name'));
+  FName := CTMValueToStr(Args[0]);
+  FIdx  := FuncFind(FName);
+  if FIdx < 0 then
+    Exit(CTMErr('spawn: unknown function "' + FName + '"'));
+
+  SetLength(CallArgs, Length(Args) - 1);
+  for I := 1 to High(Args) do
+    CallArgs[I - 1] := Args[I];
+
+  T := TKayteThread.Create(True);
+  T.FreeOnTerminate := False;
+  T.FuncIdx  := FIdx;
+  T.CallArgs := CallArgs;
+
+  Handle   := -1;
+  Overflow := False;
+  GThreadsLock.Enter;
+  try
+    if GThreadCount >= MAX_THREADS then
+      Overflow := True
+    else
+    begin
+      Handle := GThreadCount;
+      GThreads[Handle] := T;
+      Inc(GThreadCount);
+    end;
+  finally
+    GThreadsLock.Leave;
+  end;
+
+  if Overflow then
+  begin
+    T.Free;
+    Exit(CTMErr('spawn: thread table overflow'));
+  end;
+
+  T.Start;
+  Result := CTMInt(Handle);
+end;
+
+function Builtin_threadjoin(const Args: array of TCTMValue): TCTMValue;
+var
+  HIdx: Integer;
+  T   : TKayteThread;
+begin
+  HIdx := BArg(Args, 0).IVal;
+
+  T := nil;
+  GThreadsLock.Enter;
+  try
+    if (HIdx >= 0) and (HIdx < GThreadCount) then
+      T := GThreads[HIdx];
+  finally
+    GThreadsLock.Leave;
+  end;
+
+  if T = nil then
+    Exit(CTMErr('threadjoin: invalid thread handle'));
+
+  T.WaitFor;
+  Result := T.RetVal;
+
+  GThreadsLock.Enter;
+  try
+    GThreads[HIdx] := nil;
+  finally
+    GThreadsLock.Leave;
+  end;
+  T.Free;
+end;
+
+function Builtin_threadsleep(const Args: array of TCTMValue): TCTMValue;
+var Ms: Int64;
+begin
+  Ms := BArg(Args, 0).IVal;
+  if Ms < 0 then Ms := 0;
+  TThread.Sleep(Ms);
+  Result := CTMInt(1);
+end;
+
+function Builtin_threadcount(const Args: array of TCTMValue): TCTMValue;
+begin
+  Result := CTMInt(TThread.ProcessorCount);
+end;
+
+function Builtin_shareset(const Args: array of TCTMValue): TCTMValue;
+var
+  Key: string;
+  I  : Integer;
+begin
+  if Length(Args) < 2 then
+    Exit(CTMErr('shareset: expected (key, value)'));
+  Key := CTMValueToStr(Args[0]);
+
+  GSharedLock.Enter;
+  try
+    for I := 0 to GSharedCount - 1 do
+      if GShared[I].Key = Key then
+      begin
+        GShared[I].Val := Args[1];
+        Exit(CTMInt(1));
+      end;
+    if GSharedCount >= MAX_SHARED then
+      Exit(CTMErr('shareset: shared table overflow'));
+    GShared[GSharedCount].Key := Key;
+    GShared[GSharedCount].Val := Args[1];
+    Inc(GSharedCount);
+    Result := CTMInt(1);
+  finally
+    GSharedLock.Leave;
+  end;
+end;
+
+function Builtin_shareget(const Args: array of TCTMValue): TCTMValue;
+var
+  Key: string;
+  I  : Integer;
+begin
+  if Length(Args) < 1 then
+    Exit(CTMErr('shareget: expected (key)'));
+  Key := CTMValueToStr(Args[0]);
+
+  GSharedLock.Enter;
+  try
+    for I := 0 to GSharedCount - 1 do
+      if GShared[I].Key = Key then
+        Exit(GShared[I].Val);
+    Result := CTMErr('shareget: no value for key "' + Key + '"');
+  finally
+    GSharedLock.Leave;
+  end;
+end;
+
+function Builtin_mutexnew(const Args: array of TCTMValue): TCTMValue;
+begin
+  GMutexesLock.Enter;
+  try
+    if GMutexCount >= MAX_MUTEXES then
+      Exit(CTMErr('mutexnew: mutex table overflow'));
+    GMutexes[GMutexCount] := TCriticalSection.Create;
+    Result := CTMInt(GMutexCount);
+    Inc(GMutexCount);
+  finally
+    GMutexesLock.Leave;
+  end;
+end;
+
+function Builtin_mutexlock(const Args: array of TCTMValue): TCTMValue;
+var HIdx: Integer;
+begin
+  HIdx := BArg(Args, 0).IVal;
+  if (HIdx < 0) or (HIdx >= GMutexCount) then
+    Exit(CTMErr('mutexlock: invalid mutex handle'));
+  GMutexes[HIdx].Enter;
+  Result := CTMInt(1);
+end;
+
+function Builtin_mutexunlock(const Args: array of TCTMValue): TCTMValue;
+var HIdx: Integer;
+begin
+  HIdx := BArg(Args, 0).IVal;
+  if (HIdx < 0) or (HIdx >= GMutexCount) then
+    Exit(CTMErr('mutexunlock: invalid mutex handle'));
+  GMutexes[HIdx].Leave;
+  Result := CTMInt(1);
+end;
+
+(* Joins any tasks the script left running and frees the locks.
+   Called once at program exit. *)
+procedure ShutdownThreading;
+var I: Integer;
+begin
+  for I := 0 to GThreadCount - 1 do
+    if GThreads[I] <> nil then
+    begin
+      GThreads[I].WaitFor;
+      GThreads[I].Free;
+      GThreads[I] := nil;
+    end;
+  for I := 0 to GMutexCount - 1 do
+    GMutexes[I].Free;
+  GThreadsLock.Free;
+  GSharedLock.Free;
+  GMutexesLock.Free;
+end;
+
 (* ---- Register all builtins ---- *)
 procedure InitBuiltins;
 begin
   Randomize;
+  GThreadsLock := TCriticalSection.Create;
+  GSharedLock  := TCriticalSection.Create;
+  GMutexesLock := TCriticalSection.Create;
   (* String *)
   RegisterBuiltin('len',        @Builtin_len);
   RegisterBuiltin('toUpper',    @Builtin_toUpper);
@@ -613,6 +1045,23 @@ begin
   RegisterBuiltin('isArray',    @Builtin_isArray);
   (* I/O *)
   RegisterBuiltin('println',    @Builtin_println);
+  (* Dynamic library FFI ("just in time" linking) *)
+  RegisterBuiltin('dllopen',    @Builtin_dllopen);
+  RegisterBuiltin('dllcall',    @Builtin_dllcall);
+  RegisterBuiltin('dllclose',   @Builtin_dllclose);
+  RegisterBuiltin('soopen',     @Builtin_soopen);
+  RegisterBuiltin('socall',     @Builtin_socall);
+  RegisterBuiltin('soclose',    @Builtin_soclose);
+  (* Threading — pre-emptive M:N kayte tasks *)
+  RegisterBuiltin('spawn',       @Builtin_spawn);
+  RegisterBuiltin('threadjoin',  @Builtin_threadjoin);
+  RegisterBuiltin('threadsleep', @Builtin_threadsleep);
+  RegisterBuiltin('threadcount', @Builtin_threadcount);
+  RegisterBuiltin('shareset',    @Builtin_shareset);
+  RegisterBuiltin('shareget',    @Builtin_shareget);
+  RegisterBuiltin('mutexnew',    @Builtin_mutexnew);
+  RegisterBuiltin('mutexlock',   @Builtin_mutexlock);
+  RegisterBuiltin('mutexunlock', @Builtin_mutexunlock);
 end;
 
 (* ============================================================
@@ -893,8 +1342,7 @@ end;
   ============================================================ *)
 function  InterpEvalExpr: TCTMValue; forward;
 procedure InterpExecuteStatement; forward;
-function  CallFunction(FuncIdx: Integer;
-                       const ArgVals: array of TCTMValue): TCTMValue; forward;
+(* CallFunction is forward-declared earlier, just after FuncFind *)
 
 (* ============================================================
   ICTMContext implementation
@@ -1279,7 +1727,6 @@ var
   PCount  : Integer;
   Body    : string;
   Depth   : Integer;
-  BodyStart, BodyEnd: Integer;
   RawPos  : Integer;
 begin
   (* function name ( params ) { body } *)
@@ -1332,14 +1779,12 @@ begin
   (* Consume '{' *)
   if not ((GCurrent.Kind = tkOperator) and (GCurrent.Value = '{')) then
     raise Exception.Create('Expected "{" to open body of: ' + FName);
-  GCurrent := LexNextToken;
 
-  (* Capture body source text up to matching closing brace by scanning GSource directly.
-     GPos now points to the character after the opening brace was consumed by LexNextToken.
-     Re-scan from current GPos to find the matching closing brace. *)
-  BodyStart := GPos - 1;   (* rewind one: LexNextToken already advanced past one char *)
-
-  (* Walk raw source to find matching closing brace *)
+  (* GPos already points to the character immediately after '{' — the
+     LexNextToken call that produced the '{' token advanced past it.
+     Capture the body from here so its first token isn't dropped (do NOT
+     call LexNextToken again first, or the body's first token gets
+     consumed into GCurrent and silently excluded from the raw capture). *)
   RawPos := GPos;
   Body  := '';
   Depth := 1;
@@ -1368,6 +1813,124 @@ begin
   (* Advance the token stream past the body and closing brace *)
   GPos     := RawPos;
   GCurrent := LexNextToken;
+end;
+
+(* ============================================================
+  Sub definition parser
+  — parses:  sub name(p1, p2) ... end sub
+  BASIC-style alternative syntax for exactly the same thing as
+  "function name(p1, p2) { ... }" — populates the same GFuncs
+  entry, so a sub can use 'return' just like a function.
+  ============================================================ *)
+procedure ParseSubDef;
+var
+  FName   : string;
+  FIdx    : Integer;
+  PCount  : Integer;
+  Body    : string;
+  Depth   : Integer;
+  BodyStartPos, TokStartPos, EndPos: Integer;
+  Peek    : TToken;
+begin
+  (* sub name ( params ) ... end sub *)
+
+  if GCurrent.Kind <> tkIdentifier then
+    raise Exception.Create('Expected sub name after "sub"');
+  FName    := GCurrent.Value;
+  GCurrent := LexNextToken;
+
+  if not ((GCurrent.Kind = tkOperator) and (GCurrent.Value = '(')) then
+    raise Exception.Create('Expected "(" after sub name: ' + FName);
+  GCurrent := LexNextToken;
+
+  FIdx := FuncFind(FName);
+  if FIdx < 0 then
+  begin
+    if GFuncCount >= MAX_FUNCS then
+      raise Exception.Create('Too many functions defined');
+    FIdx := GFuncCount;
+    Inc(GFuncCount);
+  end;
+  GFuncs[FIdx].FuncName   := FName;
+  GFuncs[FIdx].ParamCount := 0;
+
+  PCount := 0;
+  while not ((GCurrent.Kind = tkOperator) and (GCurrent.Value = ')')) and
+        (GCurrent.Kind <> tkEOF) do
+  begin
+    if GCurrent.Kind <> tkIdentifier then
+      raise Exception.Create('Expected parameter name in sub: ' + FName);
+    if PCount >= MAX_PARAMS then
+      raise Exception.Create('Too many parameters in sub: ' + FName);
+    GFuncs[FIdx].Params[PCount] := GCurrent.Value;
+    Inc(PCount);
+    GCurrent := LexNextToken;
+    if (GCurrent.Kind = tkOperator) and (GCurrent.Value = ',') then
+      GCurrent := LexNextToken;
+  end;
+  GFuncs[FIdx].ParamCount := PCount;
+
+  if not ((GCurrent.Kind = tkOperator) and (GCurrent.Value = ')')) then
+    raise Exception.Create('Expected ")" to close parameter list of: ' + FName);
+
+  (* GPos already points just past ')' — the body starts here (same
+     reasoning as the { } body-capture fix above: don't call
+     LexNextToken before saving this position, or the body's first
+     token gets dropped). *)
+  BodyStartPos := GPos;
+  EndPos       := BodyStartPos;
+
+  (* Scan token-by-token for the matching "end sub", honoring nested
+     sub/end-sub pairs so an inner sub's "end sub" doesn't terminate
+     the outer one. A bare "end" (e.g. closing an "if ... end") that
+     isn't followed by "sub" is just part of the body. *)
+  Depth       := 1;
+  TokStartPos := GPos;
+  GCurrent    := LexNextToken;
+  while True do
+  begin
+    if GCurrent.Kind = tkEOF then
+      raise Exception.Create('Expected "end sub" to close sub: ' + FName);
+
+    if (GCurrent.Kind = tkKeyword) and (LowerCase(GCurrent.Value) = 'sub') then
+    begin
+      Inc(Depth);
+      TokStartPos := GPos;
+      GCurrent    := LexNextToken;
+      Continue;
+    end;
+
+    if (GCurrent.Kind = tkKeyword) and (LowerCase(GCurrent.Value) = 'end') then
+    begin
+      EndPos      := TokStartPos;
+      TokStartPos := GPos;
+      Peek        := LexNextToken;
+      if (Peek.Kind = tkKeyword) and (LowerCase(Peek.Value) = 'sub') then
+      begin
+        Dec(Depth);
+        TokStartPos := GPos;
+        if Depth = 0 then
+        begin
+          GCurrent := LexNextToken;  (* token after "end sub" *)
+          Break;
+        end;
+        GCurrent := LexNextToken;
+        Continue;
+      end
+      else
+      begin
+        (* bare "end" (e.g. closes an "if") — not a sub terminator *)
+        GCurrent := Peek;
+        Continue;
+      end;
+    end;
+
+    TokStartPos := GPos;
+    GCurrent := LexNextToken;
+  end;
+
+  Body := Copy(GSource, BodyStartPos, EndPos - BodyStartPos);
+  GFuncs[FIdx].Body := Body;
 end;
 
 (* ============================================================
@@ -1547,6 +2110,9 @@ var
   (* import *)
   ImportFile  : string;
   Ext         : string;
+  (* option explicit on|off *)
+  OptName     : string;
+  OptVal      : string;
 begin
   SetLength(CallArgs, 0); (* initialise managed array — suppress hint 5091 *)
   (* Skip stray semicolons *)
@@ -1616,6 +2182,24 @@ begin
         else
           raise Exception.Create('Undefined function: ' + CallName);
       end;
+      Exit;
+    end;
+
+    (* name = expr — bare assignment, gated by Option Explicit.
+       When Option Explicit is On, assigning to a name that hasn't
+       been declared via let/var (or bound as a sub/function param)
+       raises an error instead of silently auto-declaring it. *)
+    if (GCurrent.Kind = tkOperator) and (GCurrent.Value = '=') then
+    begin
+      GCurrent := LexNextToken; (* consume '=' *)
+      if GOptionExplicit and (SymFind(CallName) < 0) then
+        raise Exception.Create(
+          'Variable "' + CallName + '" is not declared ' +
+          '(Option Explicit On requires let/var first)');
+      Val := InterpEvalExpr;
+      SymSet(CallName, Val);
+      if (GCurrent.Kind = tkOperator) and (GCurrent.Value = ';') then
+        GCurrent := LexNextToken;
       Exit;
     end;
 
@@ -1720,7 +2304,8 @@ begin
     (* Capture body between { } *)
     if not ((GCurrent.Kind = tkOperator) and (GCurrent.Value = '{')) then
       raise Exception.Create('Expected "{" after while condition');
-    GCurrent := LexNextToken; (* consume '{' *)
+    (* GPos already points just past '{' — start capture here, don't
+       call LexNextToken first or the body's first token gets dropped. *)
 
     BodyStr := '';
     D       := 1;
@@ -1821,7 +2406,8 @@ begin
     (* Capture body *)
     if not ((GCurrent.Kind = tkOperator) and (GCurrent.Value = '{')) then
       raise Exception.Create('Expected "{" for for-loop body');
-    GCurrent := LexNextToken;
+    (* GPos already points just past '{' — start capture here, don't
+       call LexNextToken first or the body's first token gets dropped. *)
     ForBody := '';
     FD      := 1;
     FRP     := GPos;
@@ -1897,7 +2483,8 @@ begin
     (* consume '{' and capture body *)
     if not ((GCurrent.Kind = tkOperator) and (GCurrent.Value = '{')) then
       raise Exception.Create('Expected "{" after foreach collection');
-    GCurrent := LexNextToken;
+    (* GPos already points just past '{' — start capture here, don't
+       call LexNextToken first or the body's first token gets dropped. *)
 
     FEBody := '';
     FED    := 1;
@@ -1939,6 +2526,31 @@ begin
 
   else if KW = 'function' then
     ParseFunctionDef
+
+  else if KW = 'sub' then
+    ParseSubDef
+
+  (* ----------------------------------------------------------------
+     option explicit on | off
+     ---------------------------------------------------------------- *)
+  else if KW = 'option' then
+  begin
+    OptName  := LowerCase(GCurrent.Value);
+    GCurrent := LexNextToken;
+    if OptName = 'explicit' then
+    begin
+      OptVal   := LowerCase(GCurrent.Value);
+      GCurrent := LexNextToken;
+      if OptVal = 'on' then
+        GOptionExplicit := True
+      else if OptVal = 'off' then
+        GOptionExplicit := False
+      else
+        raise Exception.Create('Expected "on" or "off" after "option explicit", got: ' + OptVal);
+    end
+    else
+      raise Exception.Create('Unknown option: ' + OptName);
+  end
 
   else if KW = 'import' then
   begin
@@ -2018,7 +2630,8 @@ begin
     (* ---- Capture try body ---- *)
     if not ((GCurrent.Kind = tkOperator) and (GCurrent.Value = '{')) then
       raise Exception.Create('Expected "{" after try');
-    GCurrent := LexNextToken;
+    (* GPos already points just past '{' — start capture here, don't
+       call LexNextToken first or the body's first token gets dropped. *)
     TryBody := '';
     TD := 1;
     TRP := GPos;
@@ -2052,7 +2665,8 @@ begin
       end;
       if not ((GCurrent.Kind = tkOperator) and (GCurrent.Value = '{')) then
         raise Exception.Create('Expected "{" after catch');
-      GCurrent := LexNextToken;
+      (* GPos already points just past '{' — start capture here, don't
+         call LexNextToken first or the body's first token gets dropped. *)
       TD := 1;
       TRP := GPos;
       while (TRP <= Length(GSource)) and (TD > 0) do
@@ -2073,7 +2687,8 @@ begin
       GCurrent := LexNextToken;
       if not ((GCurrent.Kind = tkOperator) and (GCurrent.Value = '{')) then
         raise Exception.Create('Expected "{" after finally');
-      GCurrent := LexNextToken;
+      (* GPos already points just past '{' — start capture here, don't
+         call LexNextToken first or the body's first token gets dropped. *)
       TD := 1;
       TRP := GPos;
       while (TRP <= Length(GSource)) and (TD > 0) do
@@ -2333,6 +2948,7 @@ begin
       WriteLn('Runtime error: ', E.Message);
   end;
 
+  ShutdownThreading;
   PluginMgr.FinalizeAll;
 end.
 

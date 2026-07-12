@@ -5,17 +5,10 @@ unit sys_mac;
 interface
 
 uses
-  // Removed MacOSAll unless specific, deep Cocoa integration is planned.
-  // For basic system, SDL2 abstracts most of it, making direct MacOSAll less common.
-  // If specific macOS API calls are still needed (e.g., bundle path, alerts beyond SDL),
-  // then include relevant sub-units of MacApi (like MacApi.CoreFoundation, MacApi.AppKit).
-  // For now, let's keep it minimal.
-  SysUtils,   // Core system utilities (for LoadPackage, GetProcAddress, FileExists, etc.)
-  Classes,    // For TList and other base classes if needed
-  Common in '../game/common.pas', // Assuming this provides Com_Printf, etc.
-  q_shared in '../game/q_shared.pas',   // Shared definitions (like qboolean, MAX_OSPATH)
-  SDL2 in '../tools/SDL2-for-Pascal/units/sdl2.pas',
-  SDL3 in '../tools/SDL3-for-Pascal/units/sdl3.pas';       // Crucial: Add SDL3 and SDL2 for cross-platform system functionality
+  SysUtils,
+  Classes,
+  Common in '../game/common.pas',
+  q_shared in '../game/q_shared.pas';
 
 const
   // These memory values are symbolic for historical context but largely irrelevant for modern macOS.
@@ -42,8 +35,6 @@ type
   // **TSysMac class definition**
   TSysMac = class
   private
-    sys_msg_time: Cardinal; // Current SDL tick time when last event was processed
-    sys_frame_time: Cardinal; // Current SDL tick time for frame timing
     starttime: Cardinal; // Time when system was initialized
     game_library: TLibHandle; // Use TLibHandle for cross-platform dynamic library handle
 
@@ -79,6 +70,7 @@ type
 
     // Game Module (DLL/Shared Library) Loading
     function GetGameAPI(parms: Pointer): Pointer; // Load game logic module
+    procedure UnloadGame; // Unload game logic module
 
     // CD-ROM Scanning (Highly specific to physical CDs, might be obsolete for modern games)
     function ScanForCD: PChar; // Placeholder - functionality likely needs review
@@ -91,6 +83,8 @@ type
 
 var
   SysMac: TSysMac; // Global instance of the macOS System helper class
+  sys_frame_time: Cardinal;
+  sys_msg_time: Cardinal;
 
 // Moved these global variables to implementation or their relevant units if they are only used there.
 // If they are truly global and needed by other units, they can stay, but typically a class
@@ -104,13 +98,30 @@ var
   cddir_internal: array[0..MAX_OSPATH - 1] of Char; // Internal buffer for ScanForCD
   done_cdscan: qboolean = False; // Flag for ScanForCD
 
+// Pumps the SDL event queue so the OS considers the app responsive.
+// Actual input events are read elsewhere via SDL_PollEvent.
+procedure Sys_SendKeyEvents;
+
+function Sys_GetClipboardData: PChar;
+
+procedure Sys_AppActivate;
+procedure Sys_UnloadGame;
+function  Sys_GetGameAPI(parms: Pointer): Pointer;
+procedure Sys_Init;
+procedure Sys_Error(error: PChar; args: array of const);
+procedure Sys_Quit;
+procedure Sys_ConsoleOutput(aString: PChar);
+function  Sys_ConsoleInput: PChar;
+
 implementation
 
 uses
-  Files, // For FileExists etc.
-  cl_main in '../engine/cl_main.pas', // For CL_Shutdown
-  Cmd, // For Cmd_Argc, Cmd_Argv, Cmd_ExecuteText if needed
-  cvar; // For accessing 'dedicated' cvar
+  dynlibs,
+  Files,
+  cl_main in '../engine/cl_main.pas',
+  Cmd,
+  cvar,
+  SDL2 in '../tools/SDL2-for-Pascal/units/sdl2.pas';
 
 {$DEFINE DEBUG} // Define DEBUG for conditional compilation
 
@@ -118,66 +129,39 @@ uses
 
 constructor TSysMac.Create;
 begin
-  inherited Create; // Call inherited constructor for proper initialization
+  inherited Create;
   sys_msg_time := 0;
   sys_frame_time := 0;
-  starttime := SDL_GetTicks; // Initialize starttime with SDL ticks
-
-  // Initialize SDL Subsystems required by the game (Timer and Events).
-  // Video and Audio typically initialized by their respective units (vid_macos, snd_mac).
-  if SDL_Init(SDL_INIT_TIMER or SDL_INIT_EVENTS) <> 0 then
-  begin
-    Com_Error(ERR_FATAL, 'Failed to initialize SDL Timer and Events: %s', [SDL_GetError]);
-  end;
-
-  game_library := 0; // TLibHandle initializes to 0 or nil
+  starttime := Cardinal(GetTickCount64);
+  game_library := 0;
   argc := 0;
-  FillChar(argv, SizeOf(argv), 0); // Initialize argv pointers to nil
+  FillChar(argv, SizeOf(argv), 0);
   FillChar(cddir_internal, SizeOf(cddir_internal), 0);
   done_cdscan := False;
-
-  // No Windows-specific memory or OS version checks needed.
-  // Dedicated server console setup would involve checking `dedicated` cvar and
-  // potentially redirecting standard I/O streams using SDL functions or basic Pascal.
-  // This constructor primarily sets up SDL basics and class fields.
 end;
 
 destructor TSysMac.Destroy;
 begin
-  // Ensure game library is unloaded on shutdown
   if game_library <> 0 then
     UnloadGame;
-
-  // Quit SDL subsystems. This should be done only once when the application truly exits.
-  SDL_Quit;
-
   inherited Destroy;
 end;
 
 procedure TSysMac.Init;
+var
+  now: Cardinal;
 begin
-  Com_Printf('sys_mac: Initializing system...');
-
-  // The core SDL_Init call is in the constructor. This Init can be for other non-SDL system setups.
-  // For now, it mainly updates timing values.
-  sys_msg_time := SDL_GetTicks;
-  sys_frame_time := SDL_GetTicks;
-  starttime := SDL_GetTicks; // Re-initialize starttime if Init can be called multiple times.
-
-  // No Windows-specific memory setup or console handling.
+  now := Cardinal(GetTickCount64);
+  sys_msg_time   := now;
+  sys_frame_time := now;
+  starttime      := now;
 end;
 
 procedure TSysMac.Shutdown;
 begin
   Com_Printf('sys_mac: Shutting down system...');
-
-  // Unload game library if it's still loaded
   if game_library <> 0 then
     UnloadGame;
-
-  // Quit SDL subsystems. This must be the *last* SDL call before the program truly exits.
-  // Placing it here and in destructor ensures it's called.
-  SDL_Quit;
 end;
 
 procedure TSysMac.DisplaySystemError;
@@ -189,12 +173,12 @@ end;
 
 function TSysMac.GetMilliseconds: Cardinal;
 begin
-  Result := SDL_GetTicks - starttime;
+  Result := Cardinal(GetTickCount64) - starttime;
 end;
 
 procedure TSysMac.Sleep(ms: Cardinal);
 begin
-  SDL_Delay(ms);
+  SysUtils.Sleep(ms);
 end;
 
 function TSysMac.ScanForCD: PChar;
@@ -229,21 +213,9 @@ begin
 end;
 
 procedure TSysMac.ConsoleOutput(aString: PChar);
-var
-  dedicated_cvar: cvar_t; // Declare local variable for dedicated cvar
 begin
-  // Access the 'dedicated' cvar from the cvar unit
-  dedicated_cvar := Cvar_FindVar('dedicated');
-
-  if (dedicated_cvar = nil) or (dedicated_cvar.value = 0) then
-  begin
-    // If not dedicated, output to standard game console (Com_Printf)
-    Com_Printf('%s', [aString]);
-    Exit;
-  end;
-
-  // For dedicated server mode, output to actual console/stdout
-  WriteLn(aString);
+  Write(aString);
+  Flush(Output);
 end;
 
 function TSysMac.GetClipboardData: PChar;
@@ -258,7 +230,7 @@ begin
     len := StrLen(ClipboardText);
     GetMem(Result, len + 1); // Allocate memory for the string + null terminator
     StrCopy(Result, ClipboardText);
-    SDL_FreeClipboardText(ClipboardText); // Free memory allocated by SDL
+    SDL_free(ClipboardText); // Free memory allocated by SDL
   end;
 end;
 
@@ -273,8 +245,8 @@ procedure TSysMac.UnloadGame;
 begin
   if game_library <> 0 then
   begin
-    if not SysUtils.UnloadPackage(game_library) then // Use UnloadPackage for cross-platform
-      Com_Error(ERR_FATAL, 'Failed to unload game library: %s', [SysUtils.SysErrorMessage(SysUtils.GetLastError)]);
+    if not dynlibs.UnloadLibrary(game_library) then // Use UnloadLibrary for cross-platform
+      Com_Error(ERR_FATAL, 'Failed to unload game library: %s', [SysUtils.SysErrorMessage(SysUtils.GetLastOSError)]);
     game_library := 0;
   end;
 end;
@@ -286,6 +258,7 @@ var
   GetGameAPI_Proc: TGetGameAPI;
   name_buffer: array[0..MAX_OSPATH - 1] of Char;
   cwd_buffer: array[0..MAX_OSPATH - 1] of Char;
+  cwd_str: AnsiString;
   path_ptr_local: PChar; // Local variable to avoid conflict with global path_ptr if it existed
   // The global `path_ptr: THandle;` was inappropriate for FS_NextPath, which expects PChar.
   // Changed it to `path_ptr_local: PChar;` for correct usage here.
@@ -294,13 +267,15 @@ begin
   Result := nil; // Default result
 
   if game_library <> 0 then
-    Com_Error(ERR_FATAL, 'Sys_GetGameAPI without Sys_UnloadGame');
+    Com_Error(ERR_FATAL, 'Sys_GetGameAPI without Sys_UnloadGame', []);
 
   // Attempt to load from current working directory / debugdir first
-  if GetCurrentDir(cwd_buffer, SizeOf(cwd_buffer)) then // GetCurrentDir is SysUtils
+  cwd_str := SysUtils.GetCurrentDir;
+  if cwd_str <> '' then
   begin
+    StrPLCopy(cwd_buffer, cwd_str, SizeOf(cwd_buffer) - 1);
     Com_sprintf(name_buffer, SizeOf(name_buffer), '%s/%s/%s', [cwd_buffer, debugdir, gamename]);
-    game_library := SysUtils.LoadPackage(name_buffer);
+    game_library := dynlibs.LoadLibrary(PChar(@name_buffer[0]));
     if game_library <> 0 then
     begin
       Com_DPrintf('Loaded game library from: %s'#10, [name_buffer]);
@@ -310,7 +285,7 @@ begin
     else
     begin
       Com_sprintf(name_buffer, SizeOf(name_buffer), '%s/%s', [cwd_buffer, gamename]);
-      game_library := SysUtils.LoadPackage(name_buffer);
+      game_library := dynlibs.LoadLibrary(PChar(@name_buffer[0]));
       if game_library <> 0 then
       begin
         Com_DPrintf('Loaded game library from: %s'#10, [name_buffer]);
@@ -332,7 +307,7 @@ begin
         Break; // No more paths
 
       Com_sprintf(name_buffer, SizeOf(name_buffer), '%s/%s', [path_ptr_local, gamename]);
-      game_library := SysUtils.LoadPackage(name_buffer);
+      game_library := dynlibs.LoadLibrary(PChar(@name_buffer[0]));
       if game_library <> 0 then
       begin
         Com_DPrintf('Loaded game library from: %s'#10, [name_buffer]);
@@ -349,7 +324,7 @@ begin
   end;
 
   // Get the 'GetGameAPI' function address from the loaded library
-  GetGameAPI_Proc := SysUtils.GetProcAddress(game_library, 'GetGameAPI');
+  GetGameAPI_Proc := TGetGameAPI(dynlibs.GetProcedureAddress(game_library, 'GetGameAPI'));
   if not Assigned(GetGameAPI_Proc) then
   begin
     UnloadGame; // Free the library if the function isn't found
@@ -425,10 +400,64 @@ begin
     Result := nil;
 end;
 
+procedure Sys_SendKeyEvents;
+begin
+  SDL_PumpEvents;
+end;
+
+function Sys_GetClipboardData: PChar;
+begin
+  Result := SysMac.GetClipboardData;
+end;
+
+procedure Sys_AppActivate;
+begin
+  SysMac.AppActivate;
+end;
+
+procedure Sys_UnloadGame;
+begin
+  SysMac.UnloadGame;
+end;
+
+function Sys_GetGameAPI(parms: Pointer): Pointer;
+begin
+  Result := SysMac.GetGameAPI(parms);
+end;
+
+procedure Sys_Init;
+begin
+  SysMac.Init;
+end;
+
+procedure Sys_Error(error: PChar; args: array of const);
+var
+  s: AnsiString;
+begin
+  s := Format(AnsiString(error), args);
+  WriteLn(ErrOutput, 'ERROR: ' + s);
+  Halt(1);
+end;
+
+procedure Sys_Quit;
+begin
+  SysMac.Shutdown;
+  Halt(0);
+end;
+
+procedure Sys_ConsoleOutput(aString: PChar);
+begin
+  SysMac.ConsoleOutput(aString);
+end;
+
+function Sys_ConsoleInput: PChar;
+begin
+  Result := SysMac.ConsoleInput;
+end;
+
 end. // This `end.` closes the `implementation` block of the `unit sys_mac;`
 
 initialization
-  SysMac := TSysMac.Create; // Create the global instance of TSysMac
 finalization
-  SysMac.Free; // Free the global instance
+  if SysMac <> nil then SysMac.Free;
 end.

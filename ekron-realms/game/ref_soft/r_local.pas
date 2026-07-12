@@ -53,7 +53,6 @@ unit r_local;
 interface
 
 uses
-  Windows, // CAK - needed for Delphi 3
   q_shared,
   qfiles, // CHANGED FROM Q_FILES BY CARL KENNER (CAK)
   r_model,

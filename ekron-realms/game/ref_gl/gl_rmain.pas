@@ -37,7 +37,8 @@ interface
 uses
   SysUtils,
   DelphiTypes,
-  OpenGL,
+  GL,
+  GLext,
   gl_model_h,
   gl_local,
   q_shared,
@@ -53,7 +54,10 @@ procedure Sys_Error(fmt: PChar; args: array of const); overload;
 procedure Com_Printf(fmt: PChar; args: array of const); overload;
 procedure Com_Printf(fmt: PChar); overload;
 
-procedure MYgluPerspective(fovy, aspect, zNear, zFar: TGLdouble);
+procedure RI_Printf(print_level: Integer; fmt: PChar; args: array of const);
+procedure RI_Error(err_level: Integer; fmt: PChar; args: array of const);
+
+procedure MYgluPerspective(fovy, aspect, zNear, zFar: GLdouble);
 
 
 var
@@ -177,13 +181,11 @@ var
 implementation
 
 uses
-  glw_win,
-  glw_imp,
+  gl_rw_imp,
   qgl_h,
-  qgl_win,
+  gl_local_add,
   gl_model,
   gl_image,
-  gl_rmisc,
   gl_light,
   qfiles,
   gl_warp,
@@ -194,6 +196,33 @@ uses
   CPas;
 
 procedure R_DrawBeam(e: entity_p); forward;
+procedure GL_ScreenShot_f; cdecl; forward;
+procedure GL_Strings_f; cdecl; forward;
+procedure GL_SetDefaultState; forward;
+procedure R_InitParticleTexture; forward;
+procedure GL_UpdateSwapInterval; forward;
+
+{ ri.Con_Printf/ri.Sys_Error are cdecl function pointers exported by the
+  engine, but the implementation on the other end (VID_Printf_cdecl/
+  VID_Error_cdecl in vid_macos.pas etc.) only declares the fixed
+  print_level/fmt parameters and silently drops anything passed beyond
+  them - cdecl varargs forwarding across that boundary doesn't actually
+  work. Format locally and cross the boundary with a single ready string. }
+procedure RI_Printf(print_level: Integer; fmt: PChar; args: array of const);
+var
+  buf: array[0..4095] of Char; // matches DelphiStrFmtCore's own OUTMAX cap
+begin
+  DelphiStrFmt(buf, fmt, args);
+  ri.Con_Printf(print_level, buf);
+end;
+
+procedure RI_Error(err_level: Integer; fmt: PChar; args: array of const);
+var
+  buf: array[0..4095] of Char; // matches DelphiStrFmtCore's own OUTMAX cap
+begin
+  DelphiStrFmt(buf, fmt, args);
+  ri.Sys_Error(err_level, buf);
+end;
 
 
 {*
@@ -225,11 +254,11 @@ end;
 
 procedure R_RotateForEntity(e: entity_p);
 begin
-  qglTranslatef(e.origin[0], e.origin[1], e.origin[2]);
+  glTranslatef(e.origin[0], e.origin[1], e.origin[2]);
 
-  qglRotatef(e.angles[1], 0, 0, 1);
-  qglRotatef(-e.angles[0], 0, 1, 0);
-  qglRotatef(-e.angles[2], 1, 0, 0);
+  glRotatef(e.angles[1], 0, 0, 1);
+  glRotatef(-e.angles[0], 0, 1, 0);
+  glRotatef(-e.angles[2], 1, 0, 0);
 end;
 
 {*
@@ -293,48 +322,48 @@ begin
     alpha := e.alpha;
 
   if (alpha <> 1.0) then
-    qglEnable(GL_BLEND);
+    glEnable(GL_BLEND);
 
-  qglColor4f(1, 1, 1, alpha);
+  glColor4f(1, 1, 1, alpha);
 
   GL_Bind(currentmodel.skins[e.frame].texnum);
 
   GL_TexEnv(GL_MODULATE);
 
   if (alpha = 1.0) then
-    qglEnable(GL_ALPHA_TEST)
+    glEnable(GL_ALPHA_TEST)
   else
-    qglDisable(GL_ALPHA_TEST);
+    glDisable(GL_ALPHA_TEST);
 
-  qglBegin(GL_QUADS);
-  qglTexCoord2f(0, 1);
+  glBegin(GL_QUADS);
+  glTexCoord2f(0, 1);
   VectorMA(vec3_t(e.origin), -frame.origin_y, up^, point);
   VectorMA(point, -frame.origin_x, right^, point);
-  qglVertex3fv(@point);
+  glVertex3fv(@point);
 
-  qglTexCoord2f(0, 0);
+  glTexCoord2f(0, 0);
   VectorMA(vec3_t(e.origin), frame.height - frame.origin_y, up^, point);
   VectorMA(point, -frame.origin_x, right^, point);
-  qglVertex3fv(@point);
+  glVertex3fv(@point);
 
-  qglTexCoord2f(1, 0);
+  glTexCoord2f(1, 0);
   VectorMA(vec3_t(e.origin), frame.height - frame.origin_y, up^, point);
   VectorMA(point, frame.width - frame.origin_x, right^, point);
-  qglVertex3fv(@point);
+  glVertex3fv(@point);
 
-  qglTexCoord2f(1, 1);
+  glTexCoord2f(1, 1);
   VectorMA(vec3_t(e.origin), -frame.origin_y, up^, point);
   VectorMA(point, frame.width - frame.origin_x, right^, point);
-  qglVertex3fv(@point);
-  qglEnd();
+  glVertex3fv(@point);
+  glEnd();
 
-  qglDisable(GL_ALPHA_TEST);
+  glDisable(GL_ALPHA_TEST);
   GL_TexEnv(GL_REPLACE);
 
   if (alpha <> 1.0) then
-    qglDisable(GL_BLEND);
+    glDisable(GL_BLEND);
 
-  qglColor4f(1, 1, 1, 1);
+  glColor4f(1, 1, 1, 1);
 end;
 
 //==================================================================================
@@ -359,27 +388,27 @@ begin
   else
     R_LightPoint(vec3_t(currententity.origin), shadelight);
 
-  qglPushMatrix();
+  glPushMatrix();
   R_RotateForEntity(currententity);
 
-  qglDisable(GL_TEXTURE_2D);
-  qglColor3fv(@shadelight);
+  glDisable(GL_TEXTURE_2D);
+  glColor3fv(@shadelight);
 
-  qglBegin(GL_TRIANGLE_FAN);
-  qglVertex3f(0, 0, -16);
+  glBegin(GL_TRIANGLE_FAN);
+  glVertex3f(0, 0, -16);
   for i := 0 to 4 do
-    qglVertex3f(16 * cos(i * M_PI / 2), 16 * sin(i * M_PI / 2), 0);
-  qglEnd();
+    glVertex3f(16 * cos(i * M_PI / 2), 16 * sin(i * M_PI / 2), 0);
+  glEnd();
 
-  qglBegin(GL_TRIANGLE_FAN);
-  qglVertex3f(0, 0, 16);
+  glBegin(GL_TRIANGLE_FAN);
+  glVertex3f(0, 0, 16);
   for i := 4 downto 0 do
-    qglVertex3f(16 * cos(i * M_PI / 2), 16 * sin(i * M_PI / 2), 0);
-  qglEnd();
+    glVertex3f(16 * cos(i * M_PI / 2), 16 * sin(i * M_PI / 2), 0);
+  glEnd();
 
-  qglColor3f(1, 1, 1);
-  qglPopMatrix();
-  qglEnable(GL_TEXTURE_2D);
+  glColor3f(1, 1, 1);
+  glPopMatrix();
+  glEnable(GL_TEXTURE_2D);
 end;
 
 {*
@@ -418,14 +447,14 @@ begin
         mod_brush: R_DrawBrushModel(currententity);
         mod_sprite: R_DrawSpriteModel(currententity);
       else
-        ri.Sys_Error(ERR_DROP, 'Bad modeltype', []);
+        ri.Sys_Error(ERR_DROP, 'Bad modeltype');
       end;
     end;
   end;
 
   // draw transparent entities
   // we could sort these if it ever becomes a problem...
-  qglDepthMask(False); // no z writes
+  glDepthMask(GL_FALSE); // no z writes
   for i := 0 to r_newrefdef.num_entities - 1 do
   begin
     currententity := @entity_arrp(r_newrefdef.entities)[i];
@@ -448,11 +477,11 @@ begin
         mod_brush: R_DrawBrushModel(currententity);
         mod_sprite: R_DrawSpriteModel(currententity);
       else
-        ri.Sys_Error(ERR_DROP, 'Bad modeltype', []);
+        ri.Sys_Error(ERR_DROP, 'Bad modeltype');
       end;
     end;
   end;
-  qglDepthMask(True); // back to writing
+  glDepthMask(GL_TRUE); // back to writing
 end;
 
 {*
@@ -470,10 +499,10 @@ var
   color: array[0..3] of byte;
 begin
   GL_Bind(r_particletexture.texnum);
-  qglDepthMask(False); // no z buffering
-  qglEnable(GL_BLEND);
+  glDepthMask(GL_FALSE); // no z buffering
+  glEnable(GL_BLEND);
   GL_TexEnv(GL_MODULATE);
-  qglBegin(GL_TRIANGLES);
+  glBegin(GL_TRIANGLES);
   VectorScale(vup, 1.5, up);
   VectorScale(vright, 1.5, right);
 
@@ -493,27 +522,27 @@ begin
     PInteger(@color)^ := colortable[p.color];
     color[3] := Trunc(p.alpha * 255);
 
-    qglColor4ubv(@color);
+    glColor4ubv(@color);
 
-    qglTexCoord2f(0.0625, 0.0625);
-    qglVertex3fv(@p.origin);
+    glTexCoord2f(0.0625, 0.0625);
+    glVertex3fv(@p.origin);
 
-    qglTexCoord2f(1.0625, 0.0625);
-    qglVertex3f(p.origin[0] + up[0] * scale,
+    glTexCoord2f(1.0625, 0.0625);
+    glVertex3f(p.origin[0] + up[0] * scale,
       p.origin[1] + up[1] * scale,
       p.origin[2] + up[2] * scale);
 
-    qglTexCoord2f(0.0625, 1.0625);
-    qglVertex3f(p.origin[0] + right[0] * scale,
+    glTexCoord2f(0.0625, 1.0625);
+    glVertex3f(p.origin[0] + right[0] * scale,
       p.origin[1] + right[1] * scale,
       p.origin[2] + right[2] * scale);
 
     Inc(p);
   end;
-  qglEnd();
-  qglDisable(GL_BLEND);
-  qglColor4f(1, 1, 1, 1);
-  qglDepthMask(True); // back to normal Z buffering
+  glEnd();
+  glDisable(GL_BLEND);
+  glColor4f(1, 1, 1, 1);
+  glDepthMask(GL_TRUE); // back to normal Z buffering
   GL_TexEnv(GL_REPLACE);
 end;
 
@@ -529,15 +558,15 @@ var
   color: array[0..3] of byte;
   p: particle_p;
 begin
-  if (gl_ext_pointparameters.value <> 0) and Assigned(qglPointParameterfEXT) then
+  if (gl_ext_pointparameters.value <> 0) and Assigned(glPointParameterfEXT) then
   begin
-    qglDepthMask(False);
-    qglEnable(GL_BLEND);
-    qglDisable(GL_TEXTURE_2D);
+    glDepthMask(GL_FALSE);
+    glEnable(GL_BLEND);
+    glDisable(GL_TEXTURE_2D);
 
-    qglPointSize(gl_particle_size.value);
+    glPointSize(gl_particle_size.value);
 
-    qglBegin(GL_POINTS);
+    glBegin(GL_POINTS);
     p := r_newrefdef.particles;
     for i := 0 to r_newrefdef.num_particles - 1 do
     begin
@@ -545,18 +574,18 @@ begin
       move(d_8to24table[p.color], color, 4);
       color[3] := Trunc(p.alpha * 255);
 
-      qglColor4ubv(@color);
+      glColor4ubv(@color);
 
-      qglVertex3fv(@p.origin);
+      glVertex3fv(@p.origin);
 
       Inc(p);
     end;
-    qglEnd();
+    glEnd();
 
-    qglDisable(GL_BLEND);
-    qglColor4f(1.0, 1.0, 1.0, 1.0);
-    qglDepthMask(True);
-    qglEnable(GL_TEXTURE_2D);
+    glDisable(GL_BLEND);
+    glColor4f(1.0, 1.0, 1.0, 1.0);
+    glDepthMask(GL_TRUE);
+    glEnable(GL_TEXTURE_2D);
   end
   else
     GL_DrawParticles(r_newrefdef.num_particles, r_newrefdef.particles, @d_8to24table);
@@ -575,31 +604,31 @@ begin
   if (v_blend[3] = 0) then
     Exit;
 
-  qglDisable(GL_ALPHA_TEST);
-  qglEnable(GL_BLEND);
-  qglDisable(GL_DEPTH_TEST);
-  qglDisable(GL_TEXTURE_2D);
+  glDisable(GL_ALPHA_TEST);
+  glEnable(GL_BLEND);
+  glDisable(GL_DEPTH_TEST);
+  glDisable(GL_TEXTURE_2D);
 
-  qglLoadIdentity();
+  glLoadIdentity();
 
   // FIXME: get rid of these
-  qglRotatef(-90, 1, 0, 0); // put Z going up
-  qglRotatef(90, 0, 0, 1); // put Z going up
+  glRotatef(-90, 1, 0, 0); // put Z going up
+  glRotatef(90, 0, 0, 1); // put Z going up
 
-  qglColor4fv(@v_blend);
+  glColor4fv(@v_blend);
 
-  qglBegin(GL_QUADS);
-  qglVertex3f(10, 100, 100);
-  qglVertex3f(10, -100, 100);
-  qglVertex3f(10, -100, -100);
-  qglVertex3f(10, 100, -100);
-  qglEnd();
+  glBegin(GL_QUADS);
+  glVertex3f(10, 100, 100);
+  glVertex3f(10, -100, 100);
+  glVertex3f(10, -100, -100);
+  glVertex3f(10, 100, -100);
+  glEnd();
 
-  qglDisable(GL_BLEND);
-  qglEnable(GL_TEXTURE_2D);
-  qglEnable(GL_ALPHA_TEST);
+  glDisable(GL_BLEND);
+  glEnable(GL_TEXTURE_2D);
+  glEnable(GL_ALPHA_TEST);
 
-  qglColor4f(1, 1, 1, 1);
+  glColor4f(1, 1, 1, 1);
 end;
 
 //=======================================================================
@@ -719,20 +748,20 @@ begin
   // clear out the portion of the screen that the NOWORLDMODEL defines
   if (r_newrefdef.rdflags and RDF_NOWORLDMODEL) <> 0 then
   begin
-    qglEnable(GL_SCISSOR_TEST);
-    qglClearColor(0.3, 0.3, 0.3, 1);
-    qglScissor(r_newrefdef.x, vid.height - r_newrefdef.height - r_newrefdef.y,
+    glEnable(GL_SCISSOR_TEST);
+    glClearColor(0.3, 0.3, 0.3, 1);
+    glScissor(r_newrefdef.x, vid.height - r_newrefdef.height - r_newrefdef.y,
       r_newrefdef.width, r_newrefdef.height);
-    qglClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT);
-    qglClearColor(1, 0, 0.5, 0.5);
-    qglDisable(GL_SCISSOR_TEST);
+    glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT);
+    glClearColor(1, 0, 0.5, 0.5);
+    glDisable(GL_SCISSOR_TEST);
   end;
 end;
 
 procedure MYgluPerspective(fovy, aspect,
-  zNear, zFar: TGLdouble);
+  zNear, zFar: GLdouble);
 var
-  xmin, xmax, ymin, ymax: TGLdouble;
+  xmin, xmax, ymin, ymax: GLdouble;
 begin
   ymax := zNear * tan(fovy * M_PI / 360.0);
   ymin := -ymax;
@@ -743,7 +772,7 @@ begin
   xmin := xmin - (2 * gl_state.camera_separation) / zNear;
   xmax := xmax - (2 * gl_state.camera_separation) / zNear;
 
-  qglFrustum(xmin, xmax, ymin, ymax, zNear, zFar);
+  glFrustum(xmin, xmax, ymin, ymax, zNear, zFar);
 end;
 
 {*
@@ -769,45 +798,45 @@ begin
   w := x2 - x;
   h := y - y2;
 
-  qglViewport(x, y2, w, h);
+  glViewport(x, y2, w, h);
 
   //
   // set up projection matrix
   //
   screenaspect := r_newrefdef.width / r_newrefdef.height;
 //idsoft	yfov = 2*atan((float)r_newrefdef.height/r_newrefdef.width)*180/M_PI;
-  qglMatrixMode(GL_PROJECTION);
-  qglLoadIdentity();
+  glMatrixMode(GL_PROJECTION);
+  glLoadIdentity();
   MYgluPerspective(r_newrefdef.fov_y, screenaspect, 4, 4096);
 
-  qglCullFace(GL_FRONT);
+  glCullFace(GL_FRONT);
 
-  qglMatrixMode(GL_MODELVIEW);
-  qglLoadIdentity();
+  glMatrixMode(GL_MODELVIEW);
+  glLoadIdentity();
 
-  qglRotatef(-90, 1, 0, 0); // put Z going up
-  qglRotatef(90, 0, 0, 1); // put Z going up
-  qglRotatef(-r_newrefdef.viewangles[2], 1, 0, 0);
-  qglRotatef(-r_newrefdef.viewangles[0], 0, 1, 0);
-  qglRotatef(-r_newrefdef.viewangles[1], 0, 0, 1);
-  qglTranslatef(-r_newrefdef.vieworg[0], -r_newrefdef.vieworg[1], -r_newrefdef.vieworg[2]);
+  glRotatef(-90, 1, 0, 0); // put Z going up
+  glRotatef(90, 0, 0, 1); // put Z going up
+  glRotatef(-r_newrefdef.viewangles[2], 1, 0, 0);
+  glRotatef(-r_newrefdef.viewangles[0], 0, 1, 0);
+  glRotatef(-r_newrefdef.viewangles[1], 0, 0, 1);
+  glTranslatef(-r_newrefdef.vieworg[0], -r_newrefdef.vieworg[1], -r_newrefdef.vieworg[2]);
 
 //idsoft	if ( gl_state.camera_separation != 0 && gl_state.stereo_enabled )
-//idsoft		qglTranslatef ( gl_state.camera_separation, 0, 0 );
+//idsoft		glTranslatef ( gl_state.camera_separation, 0, 0 );
 
-  qglGetFloatv(GL_MODELVIEW_MATRIX, @r_world_matrix);
+  glGetFloatv(GL_MODELVIEW_MATRIX, @r_world_matrix);
 
   //
   // set drawing parms
   //
   if (gl_cull.value <> 0) then
-    qglEnable(GL_CULL_FACE)
+    glEnable(GL_CULL_FACE)
   else
-    qglDisable(GL_CULL_FACE);
+    glDisable(GL_CULL_FACE);
 
-  qglDisable(GL_BLEND);
-  qglDisable(GL_ALPHA_TEST);
-  qglEnable(GL_DEPTH_TEST);
+  glDisable(GL_BLEND);
+  glDisable(GL_ALPHA_TEST);
+  glEnable(GL_DEPTH_TEST);
 end;
 
 {*
@@ -825,34 +854,34 @@ begin
   if (gl_ztrick.value <> 0) then
   begin
     if (gl_clear_.value <> 0) then
-      qglClear(GL_COLOR_BUFFER_BIT);
+      glClear(GL_COLOR_BUFFER_BIT);
 
     Inc(trickframe);
     if (trickframe and 1) <> 0 then
     begin
       gldepthmin := 0;
       gldepthmax := 0.49999;
-      qglDepthFunc(GL_LEQUAL);
+      glDepthFunc(GL_LEQUAL);
     end
     else
     begin
       gldepthmin := 1;
       gldepthmax := 0.5;
-      qglDepthFunc(GL_GEQUAL);
+      glDepthFunc(GL_GEQUAL);
     end;
   end
   else
   begin
     if (gl_clear_.value <> 0) then
-      qglClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT)
+      glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT)
     else
-      qglClear(GL_DEPTH_BUFFER_BIT);
+      glClear(GL_DEPTH_BUFFER_BIT);
     gldepthmin := 0;
     gldepthmax := 1;
-    qglDepthFunc(GL_LEQUAL);
+    glDepthFunc(GL_LEQUAL);
   end;
 
-  qglDepthRange(gldepthmin, gldepthmax);
+  glDepthRange(gldepthmin, gldepthmax);
 end;
 
 procedure R_Flash;
@@ -876,7 +905,7 @@ begin
   r_newrefdef := fd^;
 
   if (r_worldmodel = nil) and ((r_newrefdef.rdflags and RDF_NOWORLDMODEL) = 0) then
-    ri.Sys_Error(ERR_DROP, 'R_RenderView: NULL worldmodel', []);
+    ri.Sys_Error(ERR_DROP, 'R_RenderView: NULL worldmodel');
 
   if (r_speeds.value <> 0) then
   begin
@@ -887,7 +916,7 @@ begin
   R_PushDlights();
 
   if (gl_finish.value <> 0) then
-    qglFinish();
+    glFinish();
 
   R_SetupFrame();
 
@@ -910,38 +939,34 @@ begin
   R_Flash();
 
   if (r_speeds.value <> 0) then
-    ri.Con_Printf(PRINT_ALL, '%4i wpoly %4i epoly %i tex %i lmaps'#10,
-      c_brush_polys,
-      c_alias_polys,
-      c_visible_textures,
-      c_visible_lightmaps);
+    RI_Printf(PRINT_ALL, '%4i wpoly %4i epoly %i tex %i lmaps'#10, [c_brush_polys, c_alias_polys, c_visible_textures, c_visible_lightmaps]);
 end;
 
 
 procedure R_SetGL2D;
 begin
   // set 2D virtual screen size
-  qglViewport(0, 0, vid.width, vid.height);
-  qglMatrixMode(GL_PROJECTION);
-  qglLoadIdentity();
-  qglOrtho(0, vid.width, vid.height, 0, -99999, 99999);
-  qglMatrixMode(GL_MODELVIEW);
-  qglLoadIdentity();
-  qglDisable(GL_DEPTH_TEST);
-  qglDisable(GL_CULL_FACE);
-  qglDisable(GL_BLEND);
-  qglEnable(GL_ALPHA_TEST);
-  qglColor4f(1, 1, 1, 1);
+  glViewport(0, 0, vid.width, vid.height);
+  glMatrixMode(GL_PROJECTION);
+  glLoadIdentity();
+  glOrtho(0, vid.width, vid.height, 0, -99999, 99999);
+  glMatrixMode(GL_MODELVIEW);
+  glLoadIdentity();
+  glDisable(GL_DEPTH_TEST);
+  glDisable(GL_CULL_FACE);
+  glDisable(GL_BLEND);
+  glEnable(GL_ALPHA_TEST);
+  glColor4f(1, 1, 1, 1);
 end;
 
 procedure GL_DrawColoredStereoLinePair(r, g, b, y: Single);
 begin
-  qglColor3f(r, g, b);
-  qglVertex2f(0, y);
-  qglVertex2f(vid.width, y);
-  qglColor3f(0, 0, 0);
-  qglVertex2f(0, y + 1);
-  qglVertex2f(vid.width, y + 1);
+  glColor3f(r, g, b);
+  glVertex2f(0, y);
+  glVertex2f(vid.width, y);
+  glColor3f(0, 0, 0);
+  glVertex2f(0, y + 1);
+  glVertex2f(vid.width, y + 1);
 end;
 
 procedure GL_DrawStereoPattern;
@@ -956,11 +981,11 @@ begin
 
   R_SetGL2D();
 
-  qglDrawBuffer(GL_BACK_LEFT);
+  glDrawBuffer(GL_BACK_LEFT);
 
   for i := 0 to 19 do
   begin
-    qglBegin(GL_LINES);
+    glBegin(GL_LINES);
     GL_DrawColoredStereoLinePair(1, 0, 0, 0);
     GL_DrawColoredStereoLinePair(1, 0, 0, 2);
     GL_DrawColoredStereoLinePair(1, 0, 0, 4);
@@ -969,7 +994,7 @@ begin
     GL_DrawColoredStereoLinePair(1, 1, 0, 10);
     GL_DrawColoredStereoLinePair(1, 1, 0, 12);
     GL_DrawColoredStereoLinePair(0, 1, 0, 14);
-    qglEnd();
+    glEnd();
 
     GLimp_EndFrame();
   end;
@@ -1069,7 +1094,11 @@ begin
   gl_flashblend := ri.Cvar_Get('gl_flashblend', '0', 0);
   gl_playermip := ri.Cvar_Get('gl_playermip', '0', 0);
   gl_monolightmap := ri.Cvar_Get('gl_monolightmap', '0', 0);
-  gl_driver := ri.Cvar_Get('gl_driver', 'opengl32', CVAR_ARCHIVE);
+  gl_driver := ri.Cvar_Get('gl_driver',
+    {$IFDEF DARWIN} '/System/Library/Frameworks/OpenGL.framework/OpenGL'
+    {$ELSE}{$IFDEF LINUX} 'libGL.so.1'
+    {$ELSE} 'opengl32.dll'
+    {$ENDIF}{$ENDIF}, CVAR_ARCHIVE);
   gl_texturemode_ := ri.Cvar_Get('gl_texturemode', 'GL_LINEAR_MIPMAP_NEAREST', CVAR_ARCHIVE);
   gl_texturealphamode_ := ri.Cvar_Get('gl_texturealphamode', 'default', CVAR_ARCHIVE);
   gl_texturesolidmode_ := ri.Cvar_Get('gl_texturesolidmode', 'default', CVAR_ARCHIVE);
@@ -1113,7 +1142,7 @@ var
 begin
   if (vid_fullscreen.modified) and (not gl_config.allow_cds) then
   begin
-    ri.Con_Printf(PRINT_ALL, 'R_SetMode() - CDS not allowed with this driver'#10, []);
+    ri.Con_Printf(PRINT_ALL, 'R_SetMode() - CDS not allowed with this driver'#10);
     ri.Cvar_SetValue('vid_fullscreen', Integer(not Boolean(Trunc(vid_fullscreen.value))));
     vid_fullscreen.modified := false;
   end;
@@ -1132,7 +1161,7 @@ begin
     begin
       ri.Cvar_SetValue('vid_fullscreen', 0);
       vid_fullscreen.modified := false;
-      ri.Con_Printf(PRINT_ALL, 'ref_gl::R_SetMode() - fullscreen unavailable in this mode'#10, []);
+      ri.Con_Printf(PRINT_ALL, 'ref_gl::R_SetMode() - fullscreen unavailable in this mode'#10);
       err := GLimp_SetMode(vid.width, vid.height, Trunc(gl_mode.value), false); 
       if (err = rserr_ok) then
       begin
@@ -1145,14 +1174,14 @@ begin
       begin
         ri.Cvar_SetValue('gl_mode', gl_state.prev_mode);
         gl_mode.modified := false;
-        ri.Con_Printf(PRINT_ALL, 'ref_gl::R_SetMode() - invalid mode'#10, []);
+        ri.Con_Printf(PRINT_ALL, 'ref_gl::R_SetMode() - invalid mode'#10);
       end;
 
     // try setting it back to something safe
     err := GLimp_SetMode(vid.width, vid.height, gl_state.prev_mode, false);
     if (err <> rserr_ok) then
     begin
-      ri.Con_Printf(PRINT_ALL, 'ref_gl::R_SetMode() - could not revert to safe mode'#10, []);
+      ri.Con_Printf(PRINT_ALL, 'ref_gl::R_SetMode() - could not revert to safe mode'#10);
       Result := false;
       Exit;
     end;
@@ -1165,7 +1194,7 @@ end;
 R_Init
 ===============
 *}
-function R_Init(hinstance: HINST; hWnd: pointer): integer; cdecl;
+function R_Init(hinstance: Cardinal; hWnd: pointer): integer; cdecl;
 var
   renderer_buffer,
   vendor_buffer: array[0..1000 - 1] of Char;
@@ -1176,7 +1205,7 @@ begin
   for j := 0 to 255 do
     r_turbsin[j] := r_turbsin[j] * 0.5;
 
-  ri.Con_Printf(PRINT_ALL, 'ref_gl version: ' + REF_VERSION + #10, []);
+  ri.Con_Printf(PRINT_ALL, 'ref_gl version: ' + REF_VERSION + #10);
 
   Draw_GetPalette();
 
@@ -1186,7 +1215,7 @@ begin
   if not QGL_Init(gl_driver.string_) then
   begin
     QGL_Shutdown();
-    ri.Con_Printf(PRINT_ALL, 'ref_gl::R_Init() - could not load "%s"'#10, gl_driver.string_);
+    RI_Printf(PRINT_ALL, 'ref_gl::R_Init() - could not load "%s"'#10, [gl_driver.string_]);
     Result := -1;
     Exit;
   end;
@@ -1206,7 +1235,7 @@ begin
   if not R_SetMode() then
   begin
     QGL_Shutdown();
-    ri.Con_Printf(PRINT_ALL, 'ref_gl::R_Init() - could not R_SetMode()'#10, []);
+    ri.Con_Printf(PRINT_ALL, 'ref_gl::R_Init() - could not R_SetMode()'#10);
     Result := -1;
     Exit;
   end;
@@ -1216,18 +1245,17 @@ begin
   {*
   ** get our various GL strings
   *}
-  gl_config.vendor_string := PChar(qglGetString(GL_VENDOR));
-  ri.Con_Printf(PRINT_ALL, 'GL_VENDOR: %s'#10, gl_config.vendor_string);
-  gl_config.renderer_string := PChar(qglGetString(GL_RENDERER));
-  ri.Con_Printf(PRINT_ALL, 'GL_RENDERER: %s'#10, gl_config.renderer_string);
-  gl_config.version_string := PChar(qglGetString(GL_VERSION));
-  ri.Con_Printf(PRINT_ALL, 'GL_VERSION: %s'#10, gl_config.version_string);
-  gl_config.extensions_string := PChar(qglGetString(GL_EXTENSIONS));
-  ri.Con_Printf(PRINT_ALL, 'GL_EXTENSIONS: %s'#10, gl_config.extensions_string);
+  gl_config.vendor_string := PChar(glGetString(GL_VENDOR));
+  RI_Printf(PRINT_ALL, 'GL_VENDOR: %s'#10, [gl_config.vendor_string]);
+  gl_config.renderer_string := PChar(glGetString(GL_RENDERER));
+  RI_Printf(PRINT_ALL, 'GL_RENDERER: %s'#10, [gl_config.renderer_string]);
+  gl_config.version_string := PChar(glGetString(GL_VERSION));
+  RI_Printf(PRINT_ALL, 'GL_VERSION: %s'#10, [gl_config.version_string]);
+  gl_config.extensions_string := PChar(glGetString(GL_EXTENSIONS));
+  RI_Printf(PRINT_ALL, 'GL_EXTENSIONS: %s'#10, [gl_config.extensions_string]);
 
   CPas.strcpy(renderer_buffer, gl_config.renderer_string);
 //  strlwr( renderer_buffer );
-
   CPas.strcpy(vendor_buffer, gl_config.vendor_string);
 //  strlwr( vendor_buffer );
 
@@ -1271,7 +1299,7 @@ begin
     if (gl_config.renderer = GL_RENDERER_PERMEDIA2) then
     begin
       ri.Cvar_Set('gl_monolightmap', 'A');
-      ri.Con_Printf(PRINT_ALL, '...using gl_monolightmap ''a'''#10, []);
+      ri.Con_Printf(PRINT_ALL, '...using gl_monolightmap ''a'''#10);
     end
     else
       if (gl_config.renderer and GL_RENDERER_POWERVR) <> 0 then
@@ -1302,9 +1330,9 @@ begin
     gl_config.allow_cds := true;
 
   if (gl_config.allow_cds) then
-    ri.Con_Printf(PRINT_ALL, '...allowing CDS'#10, [])
+    ri.Con_Printf(PRINT_ALL, '...allowing CDS'#10)
   else
-    ri.Con_Printf(PRINT_ALL, '...disabling CDS'#10, []);
+    ri.Con_Printf(PRINT_ALL, '...disabling CDS'#10);
 
   {*
    ** grab extensions
@@ -1312,51 +1340,44 @@ begin
   if (CPas.strstr(gl_config.extensions_string, 'GL_EXT_compiled_vertex_array') <> nil) or
     (CPas.strstr(gl_config.extensions_string, 'GL_SGI_compiled_vertex_array') <> nil) then
   begin
-    ri.Con_Printf(PRINT_ALL, '...enabling GL_EXT_compiled_vertex_array'#10, []);
-    qglLockArraysEXT := qwglGetProcAddress('glLockArraysEXT');
-    qglUnlockArraysEXT := qwglGetProcAddress('glUnlockArraysEXT');
+    ri.Con_Printf(PRINT_ALL, '...enabling GL_EXT_compiled_vertex_array'#10);
+    glLockArraysEXT := qwglGetProcAddress('glLockArraysEXT');
+    glUnlockArraysEXT := qwglGetProcAddress('glUnlockArraysEXT');
   end
   else
-    ri.Con_Printf(PRINT_ALL, '...GL_EXT_compiled_vertex_array not found'#10, []);
+    ri.Con_Printf(PRINT_ALL, '...GL_EXT_compiled_vertex_array not found'#10);
 
-{$IFDEF WIN32}
-  if (CPas.strstr(gl_config.extensions_string, 'WGL_EXT_swap_control') <> nil) then
-  begin
-    qwglSwapIntervalEXT := qwglGetProcAddress('wglSwapIntervalEXT');
-    ri.Con_Printf(PRINT_ALL, '...enabling WGL_EXT_swap_control'#10, []);
-  end
-  else
-    ri.Con_Printf(PRINT_ALL, '...WGL_EXT_swap_control not found'#10, []);
-{$ENDIF}
+// vsync is controlled portably via GL_UpdateSwapInterval (SDL_GL_SetSwapInterval),
+// not WGL_EXT_swap_control - no platform-specific handling needed here.
 
   if (CPas.strstr(gl_config.extensions_string, 'GL_EXT_point_parameters') <> nil) then
   begin
     if (gl_ext_pointparameters.value <> 0) then
     begin
-      qglPointParameterfEXT := qwglGetProcAddress('glPointParameterfEXT');
-      qglPointParameterfvEXT := qwglGetProcAddress('glPointParameterfvEXT');
-      ri.Con_Printf(PRINT_ALL, '...using GL_EXT_point_parameters'#10, []);
+      glPointParameterfEXT := qwglGetProcAddress('glPointParameterfEXT');
+      glPointParameterfvEXT := qwglGetProcAddress('glPointParameterfvEXT');
+      ri.Con_Printf(PRINT_ALL, '...using GL_EXT_point_parameters'#10);
     end
     else
-      ri.Con_Printf(PRINT_ALL, '...ignoring GL_EXT_point_parameters'#10, []);
+      ri.Con_Printf(PRINT_ALL, '...ignoring GL_EXT_point_parameters'#10);
   end
   else
-    ri.Con_Printf(PRINT_ALL, '...GL_EXT_point_parameters not found'#10, []);
+    ri.Con_Printf(PRINT_ALL, '...GL_EXT_point_parameters not found'#10);
 
-  if (not assigned(qglColorTableEXT)) and
+  if (not assigned(glColorTableEXT)) and
     (CPas.strstr(gl_config.extensions_string, 'GL_EXT_paletted_texture') <> nil) and
     (CPas.strstr(gl_config.extensions_string, 'GL_EXT_shared_texture_palette') <> nil) then
   begin
     if (gl_ext_palettedtexture.value <> 0) then
     begin
-      ri.Con_Printf(PRINT_ALL, '...using GL_EXT_shared_texture_palette'#10, []);
-      qglColorTableEXT := qwglGetProcAddress('glColorTableEXT');
+      ri.Con_Printf(PRINT_ALL, '...using GL_EXT_shared_texture_palette'#10);
+      glColorTableEXT := qwglGetProcAddress('glColorTableEXT');
     end
     else
-      ri.Con_Printf(PRINT_ALL, '...ignoring GL_EXT_shared_texture_palette'#10, []);
+      ri.Con_Printf(PRINT_ALL, '...ignoring GL_EXT_shared_texture_palette'#10);
   end
   else
-    ri.Con_Printf(PRINT_ALL, '...GL_EXT_shared_texture_palette not found'#10, []);
+    ri.Con_Printf(PRINT_ALL, '...GL_EXT_shared_texture_palette not found'#10);
 
   if (strstr(gl_config.extensions_string, 'GL_ARB_multitexture') <> nil) then
   begin
@@ -1364,8 +1385,8 @@ begin
     begin
       ri.Con_Printf(PRINT_ALL, '...using GL_ARB_multitexture'#10);
       qglMTexCoord2fSGIS := qwglGetProcAddress('glMultiTexCoord2fARB');
-      qglActiveTextureARB := qwglGetProcAddress('glActiveTextureARB');
-      qglClientActiveTextureARB := qwglGetProcAddress('glClientActiveTextureARB');
+      glActiveTextureARB := qwglGetProcAddress('glActiveTextureARB');
+      glClientActiveTextureARB := qwglGetProcAddress('glClientActiveTextureARB');
       GL_TEXTURE0 := GL_TEXTURE0_ARB;
       GL_TEXTURE1 := GL_TEXTURE1_ARB;
     end
@@ -1381,24 +1402,42 @@ begin
 
   if (CPas.strstr(gl_config.extensions_string, 'GL_SGIS_multitexture') <> nil) then
   begin
-    if assigned(qglActiveTextureARB) then
+    if assigned(glActiveTextureARB) then
     begin
       ri.Con_Printf(PRINT_ALL, '...GL_SGIS_multitexture deprecated in favor of ARB_multitexture'#10);
     end
     else
       if (gl_ext_multitexture.value <> 0) then
       begin
-        ri.Con_Printf(PRINT_ALL, '...using GL_SGIS_multitexture'#10, []);
+        ri.Con_Printf(PRINT_ALL, '...using GL_SGIS_multitexture'#10);
         qglMTexCoord2fSGIS := qwglGetProcAddress('glMTexCoord2fSGIS');
         qglSelectTextureSGIS := qwglGetProcAddress('glSelectTextureSGIS');
         GL_TEXTURE0 := GL_TEXTURE0_SGIS;
         GL_TEXTURE1 := GL_TEXTURE1_SGIS;
       end
       else
-        ri.Con_Printf(PRINT_ALL, '...ignoring GL_SGIS_multitexture'#10, []);
+        ri.Con_Printf(PRINT_ALL, '...ignoring GL_SGIS_multitexture'#10);
   end
   else
-    ri.Con_Printf(PRINT_ALL, '...GL_SGIS_multitexture not found'#10, []);
+    ri.Con_Printf(PRINT_ALL, '...GL_SGIS_multitexture not found'#10);
+
+  if (CPas.strstr(gl_config.extensions_string, 'GL_ARB_texture_compression_bptc') <> nil) then
+  begin
+    ri.Con_Printf(PRINT_ALL, '...using GL_ARB_texture_compression_bptc'#10);
+    glCompressedTexImage2D := qwglGetProcAddress('glCompressedTexImage2D');
+    gl_bptc_supported := true;
+  end
+  else
+    ri.Con_Printf(PRINT_ALL, '...GL_ARB_texture_compression_bptc not found'#10);
+
+  if (CPas.strstr(gl_config.extensions_string, 'GL_EXT_texture_compression_s3tc') <> nil) then
+  begin
+    ri.Con_Printf(PRINT_ALL, '...using GL_EXT_texture_compression_s3tc'#10);
+    glCompressedTexImage2D := qwglGetProcAddress('glCompressedTexImage2D');
+    gl_s3tc_supported := true;
+  end
+  else
+    ri.Con_Printf(PRINT_ALL, '...GL_EXT_texture_compression_s3tc not found'#10);
 
   GL_SetDefaultState();
 
@@ -1415,9 +1454,9 @@ begin
   R_InitParticleTexture();
   Draw_InitLocal();
 
-  err := qglGetError();
+  err := glGetError();
   if (err <> GL_NO_ERROR) then
-    ri.Con_Printf(PRINT_ALL, 'glGetError() = 0x%x'#10, [err]);
+    RI_Printf(PRINT_ALL, 'glGetError() = 0x%x'#10, [err]);
 end; //function
 
 {*
@@ -1505,17 +1544,17 @@ begin
   {*
   ** go into 2D mode
   *}
-  qglViewport(0, 0, vid.width, vid.height);
-  qglMatrixMode(GL_PROJECTION);
-  qglLoadIdentity();
-  qglOrtho(0, vid.width, vid.height, 0, -99999, 99999);
-  qglMatrixMode(GL_MODELVIEW);
-  qglLoadIdentity();
-  qglDisable(GL_DEPTH_TEST);
-  qglDisable(GL_CULL_FACE);
-  qglDisable(GL_BLEND);
-  qglEnable(GL_ALPHA_TEST);
-  qglColor4f(1, 1, 1, 1);
+  glViewport(0, 0, vid.width, vid.height);
+  glMatrixMode(GL_PROJECTION);
+  glLoadIdentity();
+  glOrtho(0, vid.width, vid.height, 0, -99999, 99999);
+  glMatrixMode(GL_MODELVIEW);
+  glLoadIdentity();
+  glDisable(GL_DEPTH_TEST);
+  glDisable(GL_CULL_FACE);
+  glDisable(GL_BLEND);
+  glEnable(GL_ALPHA_TEST);
+  glColor4f(1, 1, 1, 1);
 
   {*
   ** draw buffer stuff
@@ -1526,9 +1565,9 @@ begin
 
     if (gl_state.camera_separation = 0) or (not gl_state.stereo_enabled) then
       if (Q_stricmp(gl_drawbuffer.string_, 'GL_FRONT') = 0) then
-        qglDrawBuffer(GL_FRONT)
+        glDrawBuffer(GL_FRONT)
       else
-        qglDrawBuffer(GL_BACK);
+        glDrawBuffer(GL_BACK);
   end;
 
   {*
@@ -1594,9 +1633,9 @@ begin
     end;
   GL_SetTexturePalette(@r_rawpalette);
 
-  qglClearColor(0, 0, 0, 0);
-  qglClear(GL_COLOR_BUFFER_BIT);
-  qglClearColor(1, 0, 0.5, 0.5);
+  glClearColor(0, 0, 0, 0);
+  glClear(GL_COLOR_BUFFER_BIT);
+  glClearColor(1, 0, 0.5, 0.5);
 end; //procedure
 
 {*
@@ -1648,9 +1687,9 @@ begin
     VectorAdd(start_points[i], direction, end_points[i]);
   end;
 
-  qglDisable(GL_TEXTURE_2D);
-  qglEnable(GL_BLEND);
-  qglDepthMask(False);
+  glDisable(GL_TEXTURE_2D);
+  glEnable(GL_BLEND);
+  glDepthMask(GL_FALSE);
 
   r := (d_8to24table[e.skinnum and $FF]) and $FF;
   g := (d_8to24table[e.skinnum and $FF] shr 8) and $FF;
@@ -1660,21 +1699,21 @@ begin
   g := g * (1 / 255.0);
   b := b * (1 / 255.0);
 
-  qglColor4f(r, g, b, e.alpha);
+  glColor4f(r, g, b, e.alpha);
 
-  qglBegin(GL_TRIANGLE_STRIP);
+  glBegin(GL_TRIANGLE_STRIP);
   for i := 0 to NUM_BEAM_SEGS - 1 do
   begin
-    qglVertex3fv(@start_points[i]);
-    qglVertex3fv(@end_points[i]);
-    qglVertex3fv(@start_points[(i + 1) mod NUM_BEAM_SEGS]);
-    qglVertex3fv(@end_points[(i + 1) mod NUM_BEAM_SEGS]);
+    glVertex3fv(@start_points[i]);
+    glVertex3fv(@end_points[i]);
+    glVertex3fv(@start_points[(i + 1) mod NUM_BEAM_SEGS]);
+    glVertex3fv(@end_points[(i + 1) mod NUM_BEAM_SEGS]);
   end;
-  qglEnd();
+  glEnd();
 
-  qglEnable(GL_TEXTURE_2D);
-  qglDisable(GL_BLEND);
-  qglDepthMask(True);
+  glEnable(GL_TEXTURE_2D);
+  glDisable(GL_BLEND);
+  glDepthMask(GL_TRUE);
 end;
 
 //===================================================================
@@ -1727,6 +1766,101 @@ begin
   Result := re;
 end;
 
+
+procedure GL_ScreenShot_f; cdecl;
+begin
+  ri.Con_Printf(PRINT_ALL, 'screenshot: not implemented for this renderer'#10);
+end;
+
+procedure GL_Strings_f; cdecl;
+begin
+  RI_Printf(PRINT_ALL, 'GL_VENDOR: %s'#10, [gl_config.vendor_string]);
+  RI_Printf(PRINT_ALL, 'GL_RENDERER: %s'#10, [gl_config.renderer_string]);
+  RI_Printf(PRINT_ALL, 'GL_VERSION: %s'#10, [gl_config.version_string]);
+  RI_Printf(PRINT_ALL, 'GL_EXTENSIONS: %s'#10, [gl_config.extensions_string]);
+end;
+
+procedure GL_UpdateSwapInterval;
+begin
+  if (gl_swapinterval.modified) then
+  begin
+    gl_swapinterval.modified := false;
+    if not gl_state.stereo_enabled then
+      GL_SDL_SetSwapInterval(Trunc(gl_swapinterval.value));
+  end;
+end;
+
+procedure GL_SetDefaultState;
+begin
+  glClearColor(1, 0, 0.5, 0.5);
+  glCullFace(GL_FRONT);
+  glEnable(GL_TEXTURE_2D);
+
+  glEnable(GL_ALPHA_TEST);
+  glAlphaFunc(GL_GREATER, 0.666);
+
+  glDisable(GL_DEPTH_TEST);
+  glDisable(GL_CULL_FACE);
+  glDisable(GL_BLEND);
+
+  glColor4f(1, 1, 1, 1);
+
+  glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+  glShadeModel(GL_FLAT);
+
+  GL_TextureMode(gl_texturemode_.string_);
+  GL_TextureAlphaMode(gl_texturealphamode_.string_);
+  GL_TextureSolidMode(gl_texturesolidmode_.string_);
+
+  glTexEnvf(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
+
+  if (Assigned(glColorTableEXT)) and (gl_ext_palettedtexture.value <> 0) then
+  begin
+    glEnable(GL_SHARED_TEXTURE_PALETTE_EXT);
+    GL_SetTexturePalette(PCardinalArray(@d_8to24table));
+  end;
+
+  GL_UpdateSwapInterval();
+end;
+
+const
+  dottexture: array[0..7, 0..7] of Byte =
+  (
+    (0, 0, 0, 0, 0, 0, 0, 0),
+    (0, 0, 1, 1, 0, 0, 0, 0),
+    (0, 1, 1, 1, 1, 0, 0, 0),
+    (0, 1, 1, 1, 1, 0, 0, 0),
+    (0, 0, 1, 1, 0, 0, 0, 0),
+    (0, 0, 0, 0, 0, 0, 0, 0),
+    (0, 0, 0, 0, 0, 0, 0, 0),
+    (0, 0, 0, 0, 0, 0, 0, 0)
+  );
+
+procedure R_InitParticleTexture;
+var
+  x, y: Integer;
+  data: array[0..7, 0..7, 0..3] of Byte;
+begin
+  for x := 0 to 7 do
+    for y := 0 to 7 do
+    begin
+      data[y][x][0] := 255;
+      data[y][x][1] := 255;
+      data[y][x][2] := 255;
+      data[y][x][3] := dottexture[x][y] * 255;
+    end;
+  r_particletexture := GL_LoadPic('***particle***', @data, 8, 8, it_sprite, 32);
+
+  for x := 0 to 7 do
+    for y := 0 to 7 do
+    begin
+      data[y][x][0] := dottexture[x mod 8][y mod 8] * 255;
+      data[y][x][1] := 0;
+      data[y][x][2] := 0;
+      data[y][x][3] := 255;
+    end;
+  r_notexture := GL_LoadPic('***r_notexture***', @data, 8, 8, it_wall, 32);
+end;
 
 // this is only here so the functions in q_shared.c and q_shwin.c can link
 

@@ -62,7 +62,6 @@ var
 implementation
 
 uses
-  Windows,
   SysUtils,
   ref,
   r_rast,
@@ -87,24 +86,21 @@ var
   column: array[0..1600 + (AMP2 * 2) - 1] of Integer;
   { Should we zero tables rowptr & column ? }
 
+{ Underwater screen-warp effect. Rewritten using plain array indexing
+  instead of the original's raw pointer-offset arithmetic (which doesn't
+  port cleanly to 64-bit pointers and, on inspection, indexed the row
+  pointer table itself rather than the pixel row it pointed to). Indices
+  into intsintable are wrapped defensively since the original C only
+  guaranteed CYCLE entries' worth of headroom, not full-height headroom. }
 procedure D_WarpScreen;
 var
-  //byte	**row;
   w, h: Integer;
   u, v: Integer;
-  u2, v2: Integer;
-  dest: PByte;
-  turb: PInteger;
-  col: PInteger;
-  row: ^PByte;
-  destloop: PByte;
-// tmp vars to calc pointers
-  colptr: Integer;
-  turbptr: Integer;
+  u2, v2: Single;
+  destRow: PByte;
+  rowSrc: PByte;
+  turbBase: Integer;
 begin
-  //
-  // these are constant over resolutions, and can be saved
-  //
   w := r_newrefdef.width;
   h := r_newrefdef.height;
   if (w <> cached_width) or (h <> cached_height) then
@@ -113,64 +109,32 @@ begin
     cached_height := h;
     for v := 0 to (h + AMP2 * 2) - 1 do
     begin
-      v2 := Trunc(v / (h + AMP2 * 2) * r_refdef.vrect.height);
-      rowptr[v] := @r_warpbuffer[WARP_WIDTH * v2];
+      v2 := v / (h + AMP2 * 2) * r_refdef.vrect.height;
+      rowptr[v] := @r_warpbuffer[WARP_WIDTH * Trunc(v2)];
     end;
 
     for u := 0 to (w + AMP2 * 2) - 1 do
     begin
-      //u2 = (int)((float)u/(w + AMP2 * 2) * r_refdef.vrect.width);
-      u2 := Trunc(u / (w + AMP2 * 2) * r_refdef.vrect.width);
-      column[u] := u2;
-    end
+      u2 := u / (w + AMP2 * 2) * r_refdef.vrect.width;
+      column[u] := Trunc(u2);
+    end;
   end;
 
-  //turb = intsintable + ((int)(r_newrefdef.time*SPEED)&(CYCLE-1));
-  turb := @intsintable[Trunc(r_newrefdef.time * SPEED) and (CYCLE - 1)];
-  //dest = vid.buffer + r_newrefdef.y * vid.rowbytes + r_newrefdef.x;
-  dest := vid.buffer;
-  Inc(Integer(dest), r_newrefdef.y * vid.rowbytes + r_newrefdef.x);
+  turbBase := Trunc(r_newrefdef.time * SPEED) and (CYCLE - 1);
 
-  //for (v=0 ; v<h ; v++, dest += vid.rowbytes)
   for v := 0 to h - 1 do
   begin
-    //col = &column[turb[v]];
-    col := @column[PIntegerArray(turb)^[v]];
-    //row = &rowptr[v];
-    row := @rowptr[v];
-    //for (u=0 ; u<w ; u+=4)
-    u := 0;
-    destloop := dest;
-    colptr := Integer(col);
-    turbptr := Integer(turb);
-    while u < w do
+    destRow := vid.buffer;
+    Inc(destRow, (r_newrefdef.y + v) * vid.rowbytes + r_newrefdef.x);
+
+    rowSrc := rowptr[(v + intsintable[(turbBase + v) mod High(intsintable)]) mod (h + AMP2 * 2)];
+
+    for u := 0 to w - 1 do
     begin
-      { CHECK IT !!! }
-      { Has been checked and rewritten ;-) }
-      //dest[u+0] = row[turb[u+0]][col[u+0]];
-      //dest[u+1] = row[turb[u+1]][col[u+1]];
-      //dest[u+2] = row[turb[u+2]][col[u+2]];
-      //dest[u+3] = row[turb[u+3]][col[u+3]];
-      destloop^ := PByteArray(Integer(row) + (PInteger(turbptr)^ * SizeOf(Pointer)))^[PInteger(colptr)^];
-      Inc(destloop);
-      Inc(turbptr, SizeOf(Integer));
-      Inc(colptr, SizeOf(Integer));
-      destloop^ := PByteArray(Integer(row) + (PInteger(turbptr)^ * SizeOf(Pointer)))^[PInteger(colptr)^];
-      Inc(destloop);
-      Inc(turbptr, SizeOf(Integer));
-      Inc(colptr, SizeOf(Integer));
-      destloop^ := PByteArray(Integer(row) + (PInteger(turbptr)^ * SizeOf(Pointer)))^[PInteger(colptr)^];
-      Inc(destloop);
-      Inc(turbptr, SizeOf(Integer));
-      Inc(colptr, SizeOf(Integer));
-      destloop^ := PByteArray(Integer(row) + (PInteger(turbptr)^ * SizeOf(Pointer)))^[PInteger(colptr)^];
-      Inc(destloop);
-      Inc(turbptr, SizeOf(Integer));
-      Inc(colptr, SizeOf(Integer));
-      Inc(u, 4); //u+=4
+      destRow^ := rowSrc[column[(u + intsintable[(turbBase + u) mod High(intsintable)]) mod (w + AMP2 * 2)]];
+      Inc(destRow);
     end;
-    Inc(dest, vid.rowbytes); //for (u=0...
-  end
+  end;
 end;
 
 {$IFNDEF id386end}
@@ -719,8 +683,8 @@ begin
         //*pdest++ = *(pbase + (s >> 16) + (t >> 16) * cachewidth);
         ts := _SAR(s, 16);
         tt := _SAR(t, 16);
-        pdest^ := PByte(Integer(pbase) + ts + tt * cachewidth)^;
-        Inc(Integer(pdest));
+        pdest^ := PByte(PtrUInt(pbase) + PtrUInt(ts + tt * cachewidth))^;
+        Inc(pdest);
         s := s + sstep;
         t := t + tstep;
         Dec(spancount);
@@ -782,11 +746,11 @@ begin
     izi := Trunc(zi * $8000 * $10000);
 
     //if ((long)pdest & 0x02)
-    if (Cardinal(pdest) and $02) <> 0 then
+    if (PtrUInt(pdest) and $02) <> 0 then
     begin
       //*pdest++ = (short)(izi >> 16);
       pdest^ := _SAR(izi, 16); //(izi shr 16);
-      Inc(Integer(pdest), SizeOf(pdest^));
+      Inc(pdest);
       izi := izi + izistep;
       Dec(count);
     end;
@@ -804,7 +768,7 @@ begin
       //*(int *)pdest = ltemp;
         PCardinal(pdest)^ := ltemp;
       //pdest += 2;
-        Inc(Integer(pdest), SizeOf(Cardinal));
+        Inc(pdest, 2);
         Dec(doublecount);
       until (doublecount = 0);
     //while (--doublecount > 0);

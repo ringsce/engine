@@ -10,7 +10,7 @@ unit CVar;
 
 interface
 uses
-  {$IFDEF WIN32}
+  {$IFDEF MSWINDOWS}
   Windows,
   {$ENDIF}
   SysUtils, // For StrComp, StrLen, StrAlloc, StrCopy, Assigned, FillChar (instead of FillByte sometimes)
@@ -28,7 +28,7 @@ uses
 type
   // Define the pointer type first, referring to the (yet-to-be-defined) record
   cvar_p = ^Tcvar_t;
-  qboolean = Boolean;
+  qboolean = LongBool;
 
 
   // Now, fully define the record type. This is what 'cvar_t' refers to.

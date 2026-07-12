@@ -37,9 +37,7 @@ uses
   SysUtils,
   Client,
   Common,
-  {$IFDEF LINUX}
-  libc,     // for PPCharArray
-  {$ENDIF}
+  DelphiTypes,
   q_shared;
 
 var
@@ -153,7 +151,9 @@ uses
   console,
   files,
   ref,
-  cl_scrn;
+  cl_scrn,
+  vid_h,
+  net_chan;
 
 procedure M_Banner(Name: PChar);
 var
@@ -1468,7 +1468,7 @@ VIDEO MENU
 
 procedure M_Menu_Video_f;
 begin
-  VID_MenuInit();
+  VID_MenuInit;
   M_PushMenu(@VID_MenuDraw, @VID_MenuKey);
 end;
 
@@ -2403,14 +2403,14 @@ var
   buffer: array[0..127] of Char;
   index: Integer;
 begin
-  index := (Cardinal(Self) - Cardinal(@s_joinserver_server_actions)) div SizeOf(MenuAction_s);
+  index := (PtrUInt(Self) - PtrUInt(@s_joinserver_server_actions)) div SizeOf(MenuAction_s);
 
   if local_server_names[index] = NO_SERVER_STRING then
     exit;
   if (index >= m_num_servers) then
     exit;
   Com_sprintf(buffer, sizeof(buffer), 'connect %s'#10,
-    [NET_AdrToString(local_server_netadr[index])]);
+    [PChar(AnsiString(NET_AdrToString(local_server_netadr[index])))]);
   Cbuf_AddText(buffer);
   M_ForceMenuOff();
 end;
@@ -2582,7 +2582,7 @@ var
   timelimit, fraglimit, maxclients: Integer;
   spot, mn: PChar;
 begin
-  strcpy(startmap, strchr(PPCharArray(mapnames)[s_startmap_list.curvalue], 10) + 1);
+  strcpy(startmap, strchr(PPCharArray(mapnames)[s_startmap_list.curvalue], #10) + 1);
 
   maxclients := atoi(s_maxclients_field.buffer);
   timelimit := atoi(s_timelimit_field.buffer);
@@ -3729,15 +3729,15 @@ begin
 
   strcpy(currentdirectory, skin^.string_);
 
-  if (strchr(currentdirectory, ord('/')) <> nil) then
+  if (strchr(currentdirectory, '/') <> nil) then
   begin
-    strcpy(currentskin, strchr(currentdirectory, ord('/')) + 1);
-    strchr(currentdirectory, ord('/'))^ := #0;
+    strcpy(currentskin, strchr(currentdirectory, '/') + 1);
+    strchr(currentdirectory, '/')^ := #0;
   end
-  else if (strchr(currentdirectory, ord('\')) <> nil) then
+  else if (strchr(currentdirectory, '\') <> nil) then
   begin
-    strcpy(currentskin, strchr(currentdirectory, ord('\')) + 1);
-    strchr(currentdirectory, ord('\'))^ := #0;
+    strcpy(currentskin, strchr(currentdirectory, '\') + 1);
+    strchr(currentdirectory, '\')^ := #0;
   end
   else
   begin

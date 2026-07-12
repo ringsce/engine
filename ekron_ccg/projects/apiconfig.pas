@@ -4,6 +4,36 @@ unit APIConfig;
 
 interface
 
+const
+  { Card catalog manifest contract (server-side, not implemented in this repo):
+
+    GET {BaseURL}{CardsManifestEndpoint}
+    Response 200:
+    {
+      "version": "2026-07-10.1",
+      "cards": [
+        {
+          "id": 1,
+          "type": "hero",         // one of: hero, weapon, effect, ally, villain
+          "name": "Brave Knight",
+          "cost": 3,
+          "attack": 4,
+          "defense": 4,
+          "imageUrl": "/assets/cards/1.png",  // relative to BaseURL, or absolute
+          "imageHash": "sha1:..."             // used to detect art updates
+        },
+        ...
+      ]
+    }
+
+    Images are served as static files at imageUrl and cached locally under
+    assets/cards_cache/<id>.png (see CardCatalog.pas). This endpoint and its
+    static image hosting need matching server-side work outside this repo -
+    the `cards` table in projects/schema.sql (id/type/name/attack/defense/
+    mana_cost/image_url/image_hash) is meant to back it, once something
+    serves this endpoint from that table. }
+  CardsManifestEndpoint = '/api/cards/manifest';
+
 type
   TAPIPattern = (
     apStandard,      // /api/auth/login, /api/auth/register

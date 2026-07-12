@@ -1,19 +1,39 @@
 unit EkronGame;
 
 {$mode objfpc}{$H+}
-{$DEFINE USE_SDL2}
-{$ifdef USE_SDL2}
+
+// USE_SDL3 is passed on the command line (-dUSE_SDL3) to select SDL3
+// instead of SDL2; HAS_RENDERER gates the graphics code shared by both.
+// The LCL desktop build (ccg.lpr, via projects/ekronccgform.pas) has no SDL
+// renderer to hand the engine, so it passes -dNO_SDL_RENDERER to opt out -
+// every other build (mobile SDL2/SDL3) is untouched by this and keeps
+// HAS_RENDERER on exactly as before.
+{$if not defined(USE_SDL3)}
+  {$DEFINE USE_SDL2}
+{$ifend}
+{$IFNDEF NO_SDL_RENDERER}
+  {$DEFINE HAS_RENDERER}
+{$ENDIF}
+
+{$if defined(USE_SDL3)}
+  {$linklib SDL3}
+  {$linklib SDL3_ttf}
+{$ifend}
+{$if defined(USE_SDL2) and not defined(NO_SDL_RENDERER)}
   {$linklib sdl2}
   {$linklib sdl2_ttf}
-{$endif}
+{$ifend}
 
 interface
 
 uses
   Classes, SysUtils, contnrs  // Added contnrs for TObjectList
-  {$ifdef USE_SDL2}
-  , SDL2, SDL2_ttf // Required SDL2 units
-  {$endif}
+  {$if defined(USE_SDL3) and not defined(NO_SDL_RENDERER)}
+  , SDL3, SDL3_ttf, SDL3Compat
+  {$ifend}
+  {$if defined(USE_SDL2) and not defined(NO_SDL_RENDERER)}
+  , SDL2, SDL2_ttf, SDL2_image // Required SDL2 units
+  {$ifend}
   ;
 
 const
@@ -69,7 +89,7 @@ type
   private
     FWidth: Integer;
     FHeight: Integer;
-    {$ifdef USE_SDL2}
+    {$ifdef HAS_RENDERER}
     FTexture: PSDL_Texture;
     FBackTexture: PSDL_Texture;
     {$endif}
@@ -78,6 +98,7 @@ type
     FCurrentAttack: Integer;
     FCurrentDefense: Integer;
   public
+    Id: Integer;  // catalog id (0 for legacy/non-catalog cards); see CardCatalog.pas
     CardType: TCardType;
     Name: string;
     Cost: Integer;
@@ -96,7 +117,7 @@ type
     function CanBlock: Boolean;
     function IsDead: Boolean;
 
-    {$ifdef USE_SDL2}
+    {$ifdef HAS_RENDERER}
     procedure EnsureTextures(ARenderer: PSDL_Renderer; AFont: PTTF_Font; ABackTexture: PSDL_Texture);
     procedure Render(ARenderer: PSDL_Renderer; AX, AY: Integer);
     {$endif}
@@ -231,7 +252,7 @@ type
   // Game Engine
   TEkronGameEngine = class
   private
-    {$ifdef USE_SDL2}
+    {$ifdef HAS_RENDERER}
     FRenderer: PSDL_Renderer;
     FFont: PTTF_Font;
     FCardBackTexture: PSDL_Texture;
@@ -249,7 +270,7 @@ type
     FPlayer1: TEkronPlayer;
     FPlayer2: TEkronPlayer;
 
-    {$ifdef USE_SDL2}
+    {$ifdef HAS_RENDERER}
     constructor Create(ARenderer: PSDL_Renderer; AFont: PTTF_Font;
                       ACardWidth, ACardHeight: Integer;
                       APlayer1Type, APlayer2Type: TPlayerType;
@@ -270,7 +291,7 @@ type
     function StartOnlineGame(const AServerAddress: string; APort: Integer): Boolean;
     procedure ProcessNetworkMessages;
 
-    {$ifdef USE_SDL2}
+    {$ifdef HAS_RENDERER}
     procedure RenderGame;
     procedure RenderUI;
     {$endif}
@@ -279,16 +300,17 @@ type
     property ActivePlayer: TEkronPlayer read FActivePlayer;
     property CombatSystem: TEkronCombatSystem read FCombatSystem;
     property IsOnlineGame: Boolean read FIsOnlineGame;
+    property TurnNumber: Integer read FTurnNumber;
   end;
 
-{$ifdef USE_SDL2}
+{$ifdef HAS_RENDERER}
 function CreateEkronCardBackTexture(ARenderer: PSDL_Renderer; AWidth, AHeight: Integer): PSDL_Texture;
 function CreateEkronCardFaceTexture(ARenderer: PSDL_Renderer; AFont: PTTF_Font; ACard: TEkronCard; AWidth, AHeight: Integer): PSDL_Texture;
 {$endif}
 
 implementation
 
-{$ifdef USE_SDL2}
+{$ifdef HAS_RENDERER}
 const
   TypeNames: array[TCardType] of string = ('HERO', 'WEAPON', 'EFFECT', 'ALLY', 'VILLAIN');
 {$endif}
@@ -309,6 +331,7 @@ end;
 constructor TEkronCard.Create(ACardType: TCardType; AName: string; ACost, AAttack, ADefense: Integer);
 begin
   inherited Create;
+  Id := 0;
   CardType := ACardType;
   Name := AName;
   Cost := ACost;
@@ -321,7 +344,7 @@ begin
   FFaceUp := True;
   FIsTapped := False;
   HasSummoningSickness := True;
-  {$ifdef USE_SDL2}
+  {$ifdef HAS_RENDERER}
   FTexture := nil;
   FBackTexture := nil;
   {$endif}
@@ -329,7 +352,7 @@ end;
 
 destructor TEkronCard.Destroy;
 begin
-  {$ifdef USE_SDL2}
+  {$ifdef HAS_RENDERER}
   if FTexture <> nil then
     SDL_DestroyTexture(FTexture);
   {$endif}
@@ -846,7 +869,7 @@ end;
 
 { TEkronGameEngine }
 
-{$ifdef USE_SDL2}
+{$ifdef HAS_RENDERER}
 constructor TEkronGameEngine.Create(ARenderer: PSDL_Renderer; AFont: PTTF_Font;
                                    ACardWidth, ACardHeight: Integer;
                                    APlayer1Type, APlayer2Type: TPlayerType;
@@ -898,7 +921,7 @@ end;
 
 destructor TEkronGameEngine.Destroy;
 begin
-  {$ifdef USE_SDL2}
+  {$ifdef HAS_RENDERER}
   if FCardBackTexture <> nil then
     SDL_DestroyTexture(FCardBackTexture);
   {$endif}
@@ -1037,7 +1060,11 @@ begin
     gpCombat:
       begin
         FCurrentPhase := gpEnd;
-        FCombatSystem.EndCombat;
+        // ResolveCombat applies declared attackers' damage and calls
+        // EndCombat itself - calling EndCombat directly here (as this used
+        // to do) skipped the damage step entirely, so declared attacks
+        // never did anything for a human player advancing phase by phase.
+        FCombatSystem.ResolveCombat;
       end;
     gpEnd: ; // Stay in end phase until EndTurn is called
   end;
@@ -1086,7 +1113,7 @@ begin
     FNetworkHandler.ProcessMessages(Self);
 end;
 
-{$ifdef USE_SDL2}
+{$ifdef HAS_RENDERER}
 
 { SDL2 Texture Creation Functions }
 
@@ -1137,8 +1164,23 @@ var
   rect: TSDL_Rect;
   surface: PSDL_Surface;
   white, black: TSDL_Color;
+  CachedImagePath: string;
 begin
   Result := nil;
+
+  // Prefer downloaded card art (see CardCatalog.pas) over the procedural
+  // rendering below; falls through to procedural drawing if no art is
+  // cached yet, so the game keeps working with zero backend changes.
+  if ACard.Id > 0 then
+  begin
+    CachedImagePath := 'assets/cards_cache/' + IntToStr(ACard.Id) + '.png';
+    if FileExists(CachedImagePath) then
+    begin
+      Result := IMG_LoadTexture(ARenderer, PAnsiChar(CachedImagePath));
+      if Result <> nil then Exit;
+    end;
+  end;
+
   if AFont = nil then Exit;
 
   white.r := 255; white.g := 255; white.b := 255; white.a := 255;

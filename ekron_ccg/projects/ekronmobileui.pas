@@ -1,16 +1,25 @@
 unit EkronMobileUI;
 
 {$mode objfpc}{$H+}
-{$DEFINE USE_SDL2}
+
+// USE_SDL3 is passed on the command line (-dUSE_SDL3) to select SDL3
+// instead of SDL2; HAS_RENDERER gates the graphics code shared by both.
+{$if not defined(USE_SDL3)}
+  {$DEFINE USE_SDL2}
+{$ifend}
+{$DEFINE HAS_RENDERER}
 
 interface
 
 uses
   Classes, SysUtils,
-  {$ifdef USE_SDL2}
+  {$if defined(USE_SDL3)}
+  SDL3, SDL3_ttf, SDL3Compat,
+  {$ifend}
+  {$if defined(USE_SDL2)}
   SDL2, SDL2_ttf,
-  {$endif}
-  EkronGame;
+  {$ifend}
+  EkronGame, CardCatalog;
 
 type
   // Touch gesture types
@@ -23,7 +32,7 @@ type
     FText: string;
     FEnabled: Boolean;
     FVisible: Boolean;
-    {$ifdef USE_SDL2}
+    {$ifdef HAS_RENDERER}
     FTexture: PSDL_Texture;
     {$endif}
   public
@@ -31,7 +40,7 @@ type
     destructor Destroy; override;
 
     function ContainsPoint(AX, AY: Integer): Boolean;
-    {$ifdef USE_SDL2}
+    {$ifdef HAS_RENDERER}
     procedure Render(ARenderer: PSDL_Renderer; AFont: PTTF_Font);
     procedure CreateTexture(ARenderer: PSDL_Renderer; AFont: PTTF_Font);
     {$endif}
@@ -48,7 +57,7 @@ type
   // Mobile UI Manager
   TEkronMobileUI = class
   private
-    {$ifdef USE_SDL2}
+    {$ifdef HAS_RENDERER}
     FRenderer: PSDL_Renderer;
     FFont: PTTF_Font;
     FSmallFont: PTTF_Font;
@@ -74,7 +83,7 @@ type
     FShowCardInfo: Boolean;
     FInfoCardIndex: Integer;
 
-    {$ifdef USE_SDL2}
+    {$ifdef HAS_RENDERER}
     procedure RenderHUD;
     procedure RenderMenu;
     procedure RenderCardInfo;
@@ -84,7 +93,7 @@ type
     function GetCardAtPosition(AX, AY: Integer; out CardIndex: Integer; out Area: Integer): Boolean;
 
   public
-    {$ifdef USE_SDL2}
+    {$ifdef HAS_RENDERER}
     constructor Create(ARenderer: PSDL_Renderer; AScreenWidth, AScreenHeight: Integer; AFontPath: string);
     {$else}
     constructor Create(AScreenWidth, AScreenHeight: Integer);
@@ -96,7 +105,7 @@ type
     procedure HandleTouchMove(AX, AY: Integer);
 
     procedure Update(ADeltaTime: Single);
-    {$ifdef USE_SDL2}
+    {$ifdef HAS_RENDERER}
     procedure Render;
     {$endif}
 
@@ -130,14 +139,14 @@ begin
   FText := AText;
   FEnabled := True;
   FVisible := True;
-  {$ifdef USE_SDL2}
+  {$ifdef HAS_RENDERER}
   FTexture := nil;
   {$endif}
 end;
 
 destructor TMobileButton.Destroy;
 begin
-  {$ifdef USE_SDL2}
+  {$ifdef HAS_RENDERER}
   if FTexture <> nil then
     SDL_DestroyTexture(FTexture);
   {$endif}
@@ -151,7 +160,7 @@ begin
             (AY >= FY) and (AY <= FY + FHeight);
 end;
 
-{$ifdef USE_SDL2}
+{$ifdef HAS_RENDERER}
 procedure TMobileButton.CreateTexture(ARenderer: PSDL_Renderer; AFont: PTTF_Font);
 var
   surface: PSDL_Surface;
@@ -216,7 +225,7 @@ end;
 
 { TEkronMobileUI }
 
-{$ifdef USE_SDL2}
+{$ifdef HAS_RENDERER}
 constructor TEkronMobileUI.Create(ARenderer: PSDL_Renderer; AScreenWidth, AScreenHeight: Integer; AFontPath: string);
 var
   cardWidth, cardHeight: Integer;
@@ -313,7 +322,7 @@ begin
   FMenuButton.Free;
   FInfoButton.Free;
 
-  {$ifdef USE_SDL2}
+  {$ifdef HAS_RENDERER}
   if FFont <> nil then
     TTF_CloseFont(FFont);
   if FSmallFont <> nil then
@@ -330,29 +339,25 @@ end;
 procedure TEkronMobileUI.InitializeGame;
 var
   card: TEkronCard;
+  i, splitAt: Integer;
 begin
-  // Add sample cards to Player 1's hand
-  card := TEkronCard.Create(ctHero, 'Warrior', 3, 4, 3);
-  FGameEngine.FPlayer1.Hand.Add(card);
+  // Cards come from the downloaded catalog when available, falling back to
+  // its built-in DefaultCardDefs (see CardCatalog.pas) when offline/first run.
+  Catalog.StartAsyncRefresh;
 
-  card := TEkronCard.Create(ctWeapon, 'Sword', 2, 3, 0);
-  FGameEngine.FPlayer1.Hand.Add(card);
+  // Split the catalog between the two hands, first half to Player 1, the
+  // rest to Player 2 - mirrors the original hardcoded 4/3 split for the
+  // default 7-card catalog.
+  splitAt := (Catalog.EntryCount + 1) div 2;
 
-  card := TEkronCard.Create(ctEffect, 'Fireball', 4, 0, 0);
-  FGameEngine.FPlayer1.Hand.Add(card);
-
-  card := TEkronCard.Create(ctAlly, 'Archer', 2, 2, 2);
-  FGameEngine.FPlayer1.Hand.Add(card);
-
-  // Add sample cards to Player 2's hand
-  card := TEkronCard.Create(ctVillain, 'Dark Lord', 5, 5, 4);
-  FGameEngine.FPlayer2.Hand.Add(card);
-
-  card := TEkronCard.Create(ctHero, 'Knight', 3, 3, 4);
-  FGameEngine.FPlayer2.Hand.Add(card);
-
-  card := TEkronCard.Create(ctWeapon, 'Axe', 3, 4, 0);
-  FGameEngine.FPlayer2.Hand.Add(card);
+  for i := 0 to Catalog.EntryCount - 1 do
+  begin
+    card := CreateEkronCardFromEntry(Catalog.GetEntry(i));
+    if i < splitAt then
+      FGameEngine.FPlayer1.Hand.Add(card)
+    else
+      FGameEngine.FPlayer2.Hand.Add(card);
+  end;
 end;
 
 function TEkronMobileUI.GetCardAtPosition(AX, AY: Integer; out CardIndex: Integer; out Area: Integer): Boolean;
@@ -458,7 +463,7 @@ begin
   FIsTouching := True;
   FTouchStartX := AX;
   FTouchStartY := AY;
-  {$ifdef USE_SDL2}
+  {$ifdef HAS_RENDERER}
   FTouchStartTime := SDL_GetTicks();
   {$else}
   FTouchStartTime := 0;
@@ -480,7 +485,7 @@ var
 begin
   if not FIsTouching then Exit;
 
-  {$ifdef USE_SDL2}
+  {$ifdef HAS_RENDERER}
   endTime := SDL_GetTicks();
   {$else}
   endTime := 0;
@@ -552,7 +557,7 @@ begin
   FSelectedCardArea := 0;
 end;
 
-{$ifdef USE_SDL2}
+{$ifdef HAS_RENDERER}
 procedure TEkronMobileUI.RenderHUD;
 begin
   // Render HUD background

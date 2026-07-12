@@ -24,6 +24,10 @@
   - [Built-in Procedures](#built-in-procedures)
   - [CTM ↔ Scheme Bridge](#ctm--scheme-bridge)
 - [CTM Pull — Live Updates](#ctm-pull--live-updates)
+- [Dynamic Library FFI (JIT)](#dynamic-library-ffi-jit)
+  - [Calling Native Libraries](#calling-native-libraries)
+  - [Exporting Kayte Built-ins (KayteHost)](#exporting-kayte-built-ins-kaytehost)
+- [Threading — Pre-emptive M:N](#threading--pre-emptive-mn)
 - [Writing Your Own Plugin](#writing-your-own-plugin)
 - [Project Structure](#project-structure)
 - [License](#license)
@@ -48,6 +52,11 @@ A built-in `ctm pull` command keeps plugins in sync with the upstream Codeberg r
 - **Two-way CTM ↔ Scheme variable bridge** — share data between both runtimes
 - **Interactive Scheme REPL** — drop into a Scheme prompt from within any CTM script
 - **`ctm pull`** — clones or updates the plugins repository from Codeberg
+- **Dynamic library FFI** — `dllopen`/`dllcall`/`dllclose` (and `soopen`/`socall`/`soclose`) load `.dll`/`.so`/`.dylib` files at runtime and call their exported functions
+- **KayteHost export library** — kayte's own built-ins can be built as a shared library (`make kaytehost`) and called from other kayte scripts or any C-ABI host
+- **Pre-emptive M:N threading** — `spawn`/`threadjoin` run kayte tasks on real, OS-scheduled threads (Windows, Linux, macOS), with `shareset`/`shareget`/`mutexnew` for cross-task data sharing
+- **`sub ... end sub`** — BASIC-style alternative to `function name(...) { ... }`, same semantics (including `return`)
+- **`option explicit on|off`** — opt into requiring `let`/`var` before assignment; catches typos in undeclared variable names
 - **One-line installer** — `ctm-install.sh` handles dependencies, build, and install on Debian, Fedora, Arch, and macOS
 
 ---
@@ -113,8 +122,25 @@ print "hello world"  # prints hello world
 | `print` | `print <expr\|"string">` | Print a value to stdout |
 | `if` | `if <expr> ... end` | Conditional block — skipped if expr is 0 |
 | `end` | `end` | Close an `if` block |
+| `function` | `function name(p1, p2) { ... }` | Define a function — `return <expr>` to give a value |
+| `sub` | `sub name(p1, p2) ... end sub` | BASIC-style alternative to `function` — identical semantics, also supports `return` |
+| `option explicit` | `option explicit on \| off` | When `on`, bare `name = expr` to an undeclared name raises an error instead of auto-declaring it (default: `off`) |
 | `pull` | `pull` | Git-pull the plugins repo from Codeberg |
 | `update` | `update` | Alias for `pull` |
+
+```ctm
+sub greet(name)
+  return "Hello, " + name
+end sub
+
+print greet("World")   # Hello, World
+
+option explicit on
+let count = 0
+count = count + 1       # ok — count was declared with let
+print count              # 1
+typo = 5                 # error: "typo" is not declared
+```
 
 ### Types and Expressions
 
@@ -333,6 +359,148 @@ print root
 
 ---
 
+## Dynamic Library FFI (JIT)
+
+CTM/kayte can load native shared libraries at runtime and call their exported
+functions directly from script — a lightweight "just in time" linking
+mechanism. This works in both directions:
+
+- **Calling out** — a kayte script loads any `.dll` / `.so` / `.dylib` built
+  with the `TBuiltinFnC` C ABI and calls its exported functions.
+- **Calling in** — kayte's own built-in functions can be compiled as
+  `libkaytehost`, a shared library that any kayte script (or any C-ABI host:
+  C, C++, Rust, ...) can load and call.
+
+Both directions use the same six built-ins:
+
+| Built-in | Description |
+| --- | --- |
+| `dllopen(path)` / `soopen(path)` | Load a shared library, returns a handle (integer) or an error value |
+| `dllcall(handle, name, ...args)` / `socall(handle, name, ...args)` | Call an exported function by name with up to N arguments |
+| `dllclose(handle)` / `soclose(handle)` | Unload the library, returns `1` on success or `0` on failure |
+
+`dll*` and `so*` are aliases for the same cross-platform loader — FPC's
+`DynLibs` unit handles `.dll`, `.so`, and `.dylib` transparently. Use whichever
+name matches your platform's convention.
+
+### Calling Native Libraries
+
+Any function exported with the following signature can be called via
+`dllcall`/`socall`:
+
+```pascal
+function MyFunc(Args: PCTMValue; ArgCount: LongInt): TCTMValue; cdecl;
+```
+
+`PCTMValue` and `TBuiltinFnC` are declared in `ctmpluginapi.pas`. Because
+`cdecl` routines can't take open-array parameters, arguments are passed as a
+pointer + explicit count — a real C ABI. The library project must put `cmem`
+first in its `uses` clause (see [KayteHost](#exporting-kayte-built-ins-kaytehost)
+below) so that `TCTMValue`'s ansistring field can safely cross the library
+boundary and be freed after `dllclose`/`soclose`.
+
+```kayte
+let lib = soopen("./mylib.so")
+print socall(lib, "MyFunc", "hello", 42)
+soclose(lib)
+```
+
+### Exporting Kayte Built-ins (KayteHost)
+
+`kaytehost.lpr` is a `library` project that exports ~19 of kayte's built-in
+functions (string, math, and conversion helpers) plus `Kayte_Call(name, ...)`,
+a generic dispatcher that reaches all of them through a single symbol.
+
+Build it with:
+
+```bash
+make kaytehost        # builds for the host platform:
+                       #   libkaytehost.dylib (macOS)
+                       #   libkaytehost.so    (Linux)
+                       #   kaytehost.dll      (Windows)
+
+make kaytehost-all    # cross-builds for Linux/macOS/Windows, amd64+arm64,
+                       # output goes to dist/
+```
+
+Then load it from kayte like any other native library — see
+[`ffi_demo.kayte`](ffi_demo.kayte) for a full example:
+
+```kayte
+let lib = soopen("./libkaytehost.dylib")
+print socall(lib, "Kayte_ToUpper", "hello world")
+print socall(lib, "Kayte_Call", "clamp", 250, 0, 100)
+soclose(lib)
+```
+
+A non-kayte host (C, C++, Rust, ...) can `dlopen`/`LoadLibrary` the same
+library and call `Kayte_Call` directly to reuse kayte's built-ins.
+
+---
+
+## Threading — Pre-emptive M:N
+
+kayte scripts can run code concurrently on real, pre-emptively-scheduled OS
+threads — identically on Windows, Linux, and macOS (built on FPC's
+`Classes.TThread` + `cthreads`/`SyncObjs`).
+
+"M:N" means **M** kayte tasks (each `spawn()` call) run across **N** native
+OS threads — one OS thread per task, scheduled by the kernel across all
+available cores, the same model used by Go's goroutines or Erlang processes.
+
+| Built-in | Description |
+| --- | --- |
+| `spawn(fnName, ...args)` | Runs `fnName` on a new OS thread, returns a task handle (int) |
+| `threadjoin(handle)` | Blocks until the task finishes, returns its result (or an error value if it threw) |
+| `threadsleep(ms)` | Pauses the *current* task for `ms` milliseconds |
+| `threadcount()` | Number of logical CPUs — the "N" |
+| `shareset(key, value)` | Stores a value in a shared, mutex-protected table, visible to every task |
+| `shareget(key)` | Reads a value back by key from any task |
+| `mutexnew()` | Creates a mutex, returns a handle (int) |
+| `mutexlock(handle)` / `mutexunlock(handle)` | Acquires / releases a mutex |
+
+Each task gets its own private symbol table, call stack, array heap, and FFI
+handles — local variables are never shared between tasks. Use
+`shareset`/`shareget` (guarded by `mutexnew`/`mutexlock`/`mutexunlock` for
+compound read-modify-write operations) to pass data between tasks.
+
+```kayte
+function worker(id, n) {
+  let total = 0
+  let i = 1
+  while i <= n {
+    total = total + i
+    i = i + 1
+  }
+  shareset("result_" + toString(id), total)
+  return total
+}
+
+let t1 = spawn("worker", 1, 1000000)
+let t2 = spawn("worker", 2, 2000000)
+
+print threadjoin(t1)
+print threadjoin(t2)
+print shareget("result_1")
+print shareget("result_2")
+```
+
+> **Note:** array values (`IsArray`) are indexes into the *creating task's*
+> own array heap and are meaningless in another task — only pass/share
+> scalars (int, float, string, error) between tasks.
+
+> **Note:** the function-call built-ins (`len`, `sqrt`, `spawn`,
+> `shareset`, ...) are safe to call from spawned tasks — they're
+> stateless. The namespaced plugin DSL keywords (`math.*`, `str.*`,
+> `file.*`, `net.*`, ...) are implemented as stateless dispatchers too,
+> but third-party plugins should avoid mutable instance fields if they
+> may be reached from more than one task.
+
+See [`threading_demo.kayte`](threading_demo.kayte) for a full example,
+including a `mutexnew`/`mutexlock`/`mutexunlock`-protected shared counter.
+
+---
+
 ## Writing Your Own Plugin
 
 Creating a new DSL takes three steps.
@@ -418,8 +586,11 @@ ctm-interpreter/
 ├── netplugin.pas        — net.* DSL (requires OpenSSL)
 ├── schemevm.pas         — embedded R5RS Scheme VM
 ├── schemeplugin.pas     — scheme.* DSL bridge
+├── kaytehost.lpr        — kayte built-ins exported as a shared library (FFI)
 ├── example.ctm          — demonstration script for all built-in plugins
 ├── scheme_demo.ctm      — demonstration script for the Scheme VM
+├── ffi_demo.kayte       — demonstration script for dllopen/dllcall (FFI)
+├── threading_demo.kayte — demonstration script for spawn/threadjoin (M:N threading)
 ├── ctm-install.sh       — one-shot installer (Debian, Fedora, Arch, macOS)
 └── Makefile             — build, run, pull, clean targets
 ```

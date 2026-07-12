@@ -42,7 +42,6 @@ procedure SV_InitOperatorCommands();
 implementation
 
 uses
-  DateUtils,
   SysUtils,
   Server,
   CVar,
@@ -51,12 +50,17 @@ uses
   Common,
   CModel,
   Files,
-  {$IFDEF WIN32}
+  {$IFDEF MSWINDOWS}
   net_wins,
   q_shwin,
   {$ELSE}
+  {$IFDEF DARWIN}
   net_udp,
   q_shmac,
+  {$ELSE}
+  net_udp,
+  q_shlinux,
+  {$ENDIF}
   {$ENDIF}
   net_chan,
   sv_main,
@@ -102,11 +106,7 @@ begin
   begin
     if (slot = MAX_MASTERS) then
       break;
-    {$IFDEF WIN32}
     if (not NET_StringToAdr(Cmd_Argv(i), master_adr[i])) then
-    {$ELSE}
-    if (not NET_StringToAdr(Cmd_Argv(i), @master_adr[i])) then
-    {$ENDIF}
     begin
       Com_Printf('Bad address: %s'#10, [Cmd_Argv(i)]);
       continue;
@@ -403,7 +403,8 @@ begin
 
   if (not autosave) then
   begin
-    DecodeDateTime(Now, Year, Month, Day, Hour, Minute, Second, Ms);
+    DecodeDate(Now, Year, Month, Day);
+    DecodeTime(Now, Hour, Minute, Second, Ms);
     Com_sprintf(comment, sizeof(comment), '%2i:%i%i %2i/%2i  ', [Hour
       , Minute div 10, Minute mod 10,
         Month, Day]);
@@ -839,7 +840,7 @@ begin
 
     Com_Printf('%7i ', [svs.realtime - cl.lastmessage]);
 
-    s := NET_AdrToString(cl.netchan.remote_address);
+    s := PChar(AnsiString(NET_AdrToString(cl.netchan.remote_address)));
     Com_Printf('%s', [s]);
     l := 22 - strlen(s);
     for j := 0 to l - 1 do

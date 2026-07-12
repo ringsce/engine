@@ -1,0 +1,23 @@
+# ffi_demo.kayte — dynamic library FFI ("just in time" linking)
+#
+# Build the companion shared library first:
+#   make kaytehost
+#
+# This produces libkaytehost.dylib (macOS), libkaytehost.so (Linux),
+# or kaytehost.dll (Windows) in the current directory — pick the
+# matching name below for your platform.
+
+let lib = soopen("./libkaytehost.dylib")
+
+print "=== Calling exported functions directly ==="
+print socall(lib, "Kayte_ToUpper", "hello world")
+print socall(lib, "Kayte_Reverse", "racecar")
+print socall(lib, "Kayte_Sqrt", 144)
+print socall(lib, "Kayte_Max", 3, 9)
+
+print "=== Calling through the generic dispatcher ==="
+print socall(lib, "Kayte_Call", "toLower", "SHOUTING")
+print socall(lib, "Kayte_Call", "clamp", 250, 0, 100)
+print socall(lib, "Kayte_Call", "nope")
+
+soclose(lib)

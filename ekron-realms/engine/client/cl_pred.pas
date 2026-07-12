@@ -49,6 +49,7 @@ uses
   SysUtils,
   CPas,
   Common,
+  CVar,
   CModel,
   GameUnit,
   PMoveUnit,

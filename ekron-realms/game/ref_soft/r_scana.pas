@@ -56,6 +56,8 @@ unit r_scana;
 interface
 
 uses
+  SysUtils,
+  DelphiTypes,
   qasm_inc,
   d_if_inc;
 
@@ -74,62 +76,48 @@ var
   r_turb_turb: PInteger;
   r_turb_spancount: Integer;
 
-{$IFDEF	id386}
 procedure D_DrawTurbulent8Span;
-{$ENDIF}
 
 implementation
 
-{$IFDEF	id386}
-
-{$ALIGN 4}
-
+{ Portable rewrite of the x86 asm above. Quake's classic water-warp: each
+  scanline pixel's source texel is displaced by a sine-table lookup, cross-
+  modulated (the S coordinate is warped using a table indexed by T, and vice
+  versa) to produce the swirling effect. }
 procedure D_DrawTurbulent8Span;
-asm
-  push    ebp	// preserve caller's stack frame pointer
-  push    esi	// preserve register variables
-  push    edi
-  push    ebx
+var
+  s, t: fixed16_t;
+  spancount: Integer;
+  dest, base: PByte;
+  turbTab: PIntegerArray;
+  sIdx, tIdx: Integer;
+  sWarped, tWarped: Integer;
+  texOffset: Integer;
+begin
+  s := r_turb_s;
+  t := r_turb_t;
+  dest := r_turb_pdest;
+  spancount := r_turb_spancount;
+  turbTab := PIntegerArray(r_turb_turb);
+  base := r_turb_pbase;
 
-  mov     esi,ds:dword ptr[r_turb_s]
-  mov     ecx,ds:dword ptr[r_turb_t]
-  mov     edi,ds:dword ptr[r_turb_pdest]
-  mov     ebx,ds:dword ptr[r_turb_spancount]
+  repeat
+    tIdx := SarLongint(t, 16) and (CYCLE - 1);
+    sIdx := SarLongint(s, 16) and (CYCLE - 1);
 
-@Llp:
-  mov     eax,ecx
-  mov     edx,esi
-  sar     eax,16
-  mov     ebp,ds:dword ptr[r_turb_turb]
-  sar     edx,16
-  and     eax,offset CYCLE-1
-  and     edx,offset CYCLE-1
-  mov     eax,ds:dword ptr[ebp+eax*4]
-  mov     edx,ds:dword ptr[ebp+edx*4]
-  add     eax,esi
-  sar     eax,16
-  add     edx,ecx
-  sar     edx,16
-  and     eax,offset TURB_TEX_SIZE-1
-  and     edx,offset TURB_TEX_SIZE-1
-  shl     edx,6
-  mov     ebp,ds:dword ptr[r_turb_pbase]
-  add     edx,eax
-  inc     edi
-  add     esi,ds:dword ptr[r_turb_sstep]
-  add     ecx,ds:dword ptr[r_turb_tstep]
-  mov     dl,ds:byte ptr[ebp+edx*1]
-  dec     ebx
-  mov     ds:byte ptr[-1+edi],dl
-  jnz     @Llp
+    sWarped := SarLongint(turbTab^[tIdx] + s, 16) and (TURB_TEX_SIZE - 1);
+    tWarped := SarLongint(turbTab^[sIdx] + t, 16) and (TURB_TEX_SIZE - 1);
 
-  mov     ds:dword ptr[r_turb_pdest],edi
+    texOffset := tWarped * TURB_TEX_SIZE + sWarped;
+    dest^ := PByteArray(base)^[texOffset];
 
-  pop     ebx	// restore register variables
-  pop     edi
-  pop     esi
-  pop     ebp	// restore caller's stack frame pointer
+    Inc(dest);
+    Inc(s, r_turb_sstep);
+    Inc(t, r_turb_tstep);
+    Dec(spancount);
+  until spancount = 0;
+
+  r_turb_pdest := dest;
 end;
-{$ENDIF}
 
 end.

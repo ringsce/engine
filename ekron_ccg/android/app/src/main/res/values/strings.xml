@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Ekron CCG</string>
+    <!-- Fill in after creating a Play Games Services app in Google Play
+         Console (Play Games Services -> Setup -> Configuration -> App ID). -->
+    <string name="game_services_app_id" translatable="false">0000000000</string>
+</resources>

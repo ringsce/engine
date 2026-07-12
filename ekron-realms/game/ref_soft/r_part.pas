@@ -522,12 +522,12 @@ type
 
 function BlendParticle33(pcolor, dstcolor: Integer): Byte;
 begin
-  Result := PByte(Integer(vid.alphamap) + (pcolor + dstcolor * 256))^;
+  Result := PByte(PtrUInt(vid.alphamap) + (pcolor + dstcolor * 256))^;
 end;
 
 function BlendParticle66(pcolor, dstcolor: Integer): Byte;
 begin
-  Result := PByte(Integer(vid.alphamap) + (pcolor * 256 + dstcolor))^;
+  Result := PByte(PtrUInt(vid.alphamap) + (pcolor * 256 + dstcolor))^;
 end;
 
 function BlendParticle100(pcolor, dstcolor: Integer): Byte;
@@ -605,8 +605,8 @@ begin
  ** compute addresses of zbuffer, framebuffer, and
  ** compute the Z-buffer reference value.
  *)
-  pz := PSmallInt(Integer(d_pzbuffer) + (((Integer(d_zwidth) * v) + u) * SizeOf(SmallInt)));
-  pdest := PByte(Integer(d_viewbuffer) + (d_scantable[v] + u));
+  pz := PSmallInt(PtrUInt(d_pzbuffer) + PtrUInt(((Integer(d_zwidth) * v) + u) * SizeOf(SmallInt)));
+  pdest := PByte(PtrUInt(d_viewbuffer) + PtrUInt(d_scantable[v] + u));
   izi := Trunc(zi * $8000);
 
  (*
@@ -638,8 +638,8 @@ begin
               PByteArray(pdest)^[i] := PByteArray(vid.alphamap)^[color + (Integer(PByteArray(pdest)^[i]) shl 8)];
             end;
           end;
-          Inc(Cardinal(pz), d_zwidth * SizeOf(SmallInt));
-          Inc(Integer(pdest), r_screenwidth);
+          Inc(pz, d_zwidth);
+          Inc(pdest, r_screenwidth);
           Dec(count);
         end;
       end;
@@ -655,8 +655,8 @@ begin
               PByteArray(pdest)^[i] := PByteArray(vid.alphamap)^[(color shl 8) + Integer(PByteArray(pdest)^[i])];
             end;
           end;
-          Inc(Cardinal(pz), d_zwidth * SizeOf(SmallInt));
-          Inc(Integer(pdest), r_screenwidth);
+          Inc(pz, d_zwidth);
+          Inc(pdest, r_screenwidth);
           Dec(count);
         end;
       end;
@@ -672,8 +672,8 @@ begin
             PByteArray(pdest)^[i] := color;
           end;
         end;
-        Inc(Cardinal(pz), d_zwidth * SizeOf(SmallInt));
-        Inc(Integer(pdest), r_screenwidth);
+        Inc(pz, d_zwidth);
+        Inc(pdest, r_screenwidth);
         Dec(count);
       end;
     end;
@@ -729,7 +729,7 @@ begin
       s_prefetch_address := Integer(r_newrefdef.particles);
 {$ENDIF}
     R_DrawParticle;
-    Inc(Integer(p), SizeOf(particle_t));
+    Inc(p, 1);
   end;
 {$IFDEF id386}
   asm

@@ -8,7 +8,7 @@ unit q_shared;
 interface
 
 uses
-  {$IFDEF WIN32}
+  {$IFDEF MSWINDOWS}
   Windows,
   {$ENDIF}
   {$IFDEF LINUX}
@@ -188,6 +188,7 @@ procedure COM_DefaultExtension(path, extension: PChar);
 function COM_Parse(var data_p: PChar): PChar; // CAK - WARNING!!!! WAS ^PChar
 // data is an in/out parm, returns a parsed out token
 
+function CountFmtSpecs(fmt: PChar): SizeInt;
 procedure Com_sprintf(dest: PChar; size: Integer; fmt: PChar; const Args: array of const);
 
 procedure Com_PageInMemory(buffer: PByte; size: Integer);
@@ -1040,11 +1041,17 @@ var
   // ==================
 
 procedure DelphiStrFmt(buf: PChar; fmt: PChar; args: array of const);
+{ Core implementation that takes explicit pointer+high to avoid FPC aarch64
+  open-array forwarding bug (high bound gets corrupted when re-forwarded). }
+procedure DelphiStrFmtCore(buf: PChar; fmt: PChar; argsPtr: Pointer; argsHigh: SizeInt);
 
 implementation
 
 uses
   CPas,
+{$IFDEF QBSP}
+  QBSPCommonStubs,                      // <- we are compiling the standalone qbsp tool
+{$ELSE}
 {$IFDEF GAMEDLL}
   g_main,                               // <- we are compiling gamex86.dll
 {$ELSE}
@@ -1059,6 +1066,7 @@ uses
   Common,
 {$ENDIF}
 {$ENDIF}
+{$ENDIF}
   SysUtils;
 
 {
@@ -1067,40 +1075,296 @@ uses
     convert them to %d (which is same).
 }
 
-procedure DelphiStrFmt(buf: PChar; fmt: PChar; args: array of const);
+{ FPC aarch64: SysUtils.Format itself has the open-array register bug, so we
+  cannot call it safely. This implementation formats the string manually using
+  only safe Pascal operations (Str, IntToStr, IntToHex) that do not use open
+  arrays. No nested procedures — avoids aarch64 static-chain issues. }
+procedure DelphiStrFmtCore(buf: PChar; fmt: PChar; argsPtr: Pointer; argsHigh: SizeInt);
+type
+  TFmtArgArray = array[0..MaxInt div SizeOf(TVarRec) - 1] of TVarRec;
+const
+  OUTMAX = 4096;
 var
-  p, p2: PChar;
+  argsArr: ^TFmtArgArray;
+  p, segStart: PChar;
+  outBuf: array[0..OUTMAX - 1] of Char;
+  outPos, segLen, tmpLen, padLen: Integer;
+  n, argIdx: Integer;
+  spec: Char;
+  hasMinus, hasZero: Boolean;
+  width, prec: Integer;
+  hasPrec: Boolean;
+  v: ^TVarRec;
+  vi: Int64;
+  vu: QWord;
+  vf: Double;
+  tmp: AnsiString;
+  floatStr: ShortString;
+  sraw: PAnsiChar;
+  srawLen: Integer;
 begin
   buf^ := #0;
-  try
-    { Replace (delphi)unsafe %i with %d }
-    p := AllocMem(StrLen(fmt) + 1);
-    StrCopy(p, fmt);
-    p2 := p;
-    while p2^ <> #0 do
+  n := Integer(argsHigh) + 1;
+  if n < 0 then n := 0;
+  argsArr := argsPtr;
+  outPos := 0;
+  argIdx := 0;
+  p := fmt;
+  segStart := p;
+
+  while p^ <> #0 do
+  begin
+    if p^ <> '%' then begin Inc(p); Continue; end;
+
+    // Flush literal text before this '%'
+    segLen := p - segStart;
+    if segLen > 0 then
     begin
-      if (p2^ = '%') then
-      begin
-        Inc(p2);
-        { Skip length part in format (example: %7.2f) }
-        while (p2^ in ['0'..'9', '.']) do
-          Inc(p2);
-        { i->d: i and d are 100% equivalent}
-        if p2^ = 'i' then
-          p2^ := 'd';
-        { c->s: c means one character, we will convert it to s(tring) }
-        if p2^ = 'c' then
-          p2^ := 's';
-      end;
-      Inc(p2);
+      tmpLen := segLen;
+      if outPos + tmpLen >= OUTMAX then tmpLen := OUTMAX - 1 - outPos;
+      if tmpLen > 0 then begin Move(segStart^, outBuf[outPos], tmpLen); Inc(outPos, tmpLen); end;
     end;
-    StrFmt(buf, p, args);
-    FreeMem(p);
-  except
-    // Juha: This is just to find out all of the bugs in our routine.
-    on E: Exception do
-      Com_Printf(PChar('Exception in q_shared.DelphiStrFmt!'), []);
+
+    Inc(p); // skip '%'
+
+    // Escaped %%
+    if p^ = '%' then
+    begin
+      if outPos < OUTMAX - 1 then begin outBuf[outPos] := '%'; Inc(outPos); end;
+      Inc(p); segStart := p; Continue;
+    end;
+
+    // Parse flags
+    hasMinus := False; hasZero := False;
+    while (p^ = '-') or (p^ = '+') or (p^ = ' ') or (p^ = '0') or (p^ = '#') do
+    begin
+      if p^ = '-' then hasMinus := True;
+      if p^ = '0' then hasZero := True;
+      Inc(p);
+    end;
+    // Parse width
+    width := 0;
+    while (p^ >= '0') and (p^ <= '9') do begin width := width * 10 + (Ord(p^) - 48); Inc(p); end;
+    // Parse precision
+    hasPrec := False; prec := 6;
+    if p^ = '.' then
+    begin
+      Inc(p); hasPrec := True; prec := 0;
+      while (p^ >= '0') and (p^ <= '9') do begin prec := prec * 10 + (Ord(p^) - 48); Inc(p); end;
+    end;
+    // Skip length modifiers
+    while (p^ = 'h') or (p^ = 'l') or (p^ = 'L') or (p^ = 'z') or (p^ = 'j') or (p^ = 't') do Inc(p);
+
+    spec := p^;
+    if spec <> #0 then Inc(p);
+    segStart := p;
+
+    if (spec = 'i') or (spec = 'I') then spec := 'd';
+    if (spec = 'c') or (spec = 'C') then spec := 's';
+
+    if argIdx >= n then Continue; // no arg for this spec
+
+    v := @argsArr^[argIdx];
+    Inc(argIdx);
+    tmp := '';
+
+    case spec of
+      // ── strings ────────────────────────────────────────────────────────────
+      's', 'S':
+        begin
+          sraw := nil; srawLen := 0;
+          case v^.VType of
+            vtPChar:
+              begin sraw := v^.VPChar; if sraw <> nil then srawLen := StrLen(sraw); end;
+            vtAnsiString:
+              // VAnsiString is the AnsiString's internal char pointer (NOT PAnsiString)
+              begin sraw := PAnsiChar(v^.VAnsiString); if sraw <> nil then srawLen := StrLen(sraw); end;
+            vtString:
+              if v^.VString <> nil then
+                begin tmp := AnsiString(v^.VString^); sraw := PAnsiChar(tmp); srawLen := Length(tmp); end;
+            vtChar:
+              begin tmp := AnsiString(v^.VChar); sraw := PAnsiChar(tmp); srawLen := 1; end;
+            vtWideChar:
+              begin tmp := AnsiString(v^.VWideChar); sraw := PAnsiChar(tmp); srawLen := Length(tmp); end;
+            vtInteger:
+              begin tmp := AnsiString(IntToStr(v^.VInteger)); sraw := PAnsiChar(tmp); srawLen := Length(tmp); end;
+          end;
+          // Apply width padding
+          padLen := width - srawLen;
+          if padLen > 0 then
+          begin
+            if hasMinus then
+            begin
+              // left-align: string then spaces
+              tmpLen := srawLen; if outPos + tmpLen >= OUTMAX then tmpLen := OUTMAX - 1 - outPos;
+              if (tmpLen > 0) and (sraw <> nil) then begin Move(sraw^, outBuf[outPos], tmpLen); Inc(outPos, tmpLen); end;
+              while (padLen > 0) and (outPos < OUTMAX - 1) do begin outBuf[outPos] := ' '; Inc(outPos); Dec(padLen); end;
+            end else
+            begin
+              // right-align: spaces then string
+              while (padLen > 0) and (outPos < OUTMAX - 1) do begin outBuf[outPos] := ' '; Inc(outPos); Dec(padLen); end;
+              tmpLen := srawLen; if outPos + tmpLen >= OUTMAX then tmpLen := OUTMAX - 1 - outPos;
+              if (tmpLen > 0) and (sraw <> nil) then begin Move(sraw^, outBuf[outPos], tmpLen); Inc(outPos, tmpLen); end;
+            end;
+          end else
+          begin
+            tmpLen := srawLen; if outPos + tmpLen >= OUTMAX then tmpLen := OUTMAX - 1 - outPos;
+            if (tmpLen > 0) and (sraw <> nil) then begin Move(sraw^, outBuf[outPos], tmpLen); Inc(outPos, tmpLen); end;
+          end;
+        end;
+
+      // ── signed integer ─────────────────────────────────────────────────────
+      'd', 'D':
+        begin
+          vi := 0;
+          case v^.VType of
+            vtInteger:  vi := v^.VInteger;
+            vtBoolean:  vi := Integer(v^.VBoolean);
+            vtInt64:    if v^.VInt64 <> nil then vi := v^.VInt64^;
+            vtQWord:    if v^.VQWord <> nil then vi := Int64(v^.VQWord^);
+            vtExtended: if v^.VExtended <> nil then vi := Round(v^.VExtended^);
+          end;
+          tmp := AnsiString(IntToStr(vi));
+          // padding
+          while (width > 0) and (Integer(Length(tmp)) < width) do
+            if hasZero then tmp := '0' + tmp else tmp := ' ' + tmp;
+          tmpLen := Length(tmp); if outPos + tmpLen >= OUTMAX then tmpLen := OUTMAX - 1 - outPos;
+          if tmpLen > 0 then begin Move(PAnsiChar(tmp)^, outBuf[outPos], tmpLen); Inc(outPos, tmpLen); end;
+        end;
+
+      // ── unsigned integer ───────────────────────────────────────────────────
+      'u', 'U':
+        begin
+          vu := 0;
+          case v^.VType of
+            vtInteger: vu := QWord(Cardinal(v^.VInteger));
+            vtQWord:   if v^.VQWord <> nil then vu := v^.VQWord^;
+            vtInt64:   if v^.VInt64 <> nil then vu := QWord(v^.VInt64^);
+          end;
+          tmp := AnsiString(IntToStr(vu));
+          while (width > 0) and (Integer(Length(tmp)) < width) do
+            if hasZero then tmp := '0' + tmp else tmp := ' ' + tmp;
+          tmpLen := Length(tmp); if outPos + tmpLen >= OUTMAX then tmpLen := OUTMAX - 1 - outPos;
+          if tmpLen > 0 then begin Move(PAnsiChar(tmp)^, outBuf[outPos], tmpLen); Inc(outPos, tmpLen); end;
+        end;
+
+      // ── hex (lower) ────────────────────────────────────────────────────────
+      'x':
+        begin
+          vi := 0;
+          case v^.VType of
+            vtInteger:  vi := v^.VInteger;
+            vtInt64:    if v^.VInt64 <> nil then vi := v^.VInt64^;
+            vtPointer:  vi := Int64(PtrInt(v^.VPointer));
+          end;
+          tmp := AnsiString(LowerCase(IntToHex(vi, 1)));
+          while (width > 0) and (Integer(Length(tmp)) < width) do
+            if hasZero then tmp := '0' + tmp else tmp := ' ' + tmp;
+          tmpLen := Length(tmp); if outPos + tmpLen >= OUTMAX then tmpLen := OUTMAX - 1 - outPos;
+          if tmpLen > 0 then begin Move(PAnsiChar(tmp)^, outBuf[outPos], tmpLen); Inc(outPos, tmpLen); end;
+        end;
+
+      // ── hex (upper) ────────────────────────────────────────────────────────
+      'X':
+        begin
+          vi := 0;
+          case v^.VType of
+            vtInteger:  vi := v^.VInteger;
+            vtInt64:    if v^.VInt64 <> nil then vi := v^.VInt64^;
+            vtPointer:  vi := Int64(PtrInt(v^.VPointer));
+          end;
+          tmp := AnsiString(IntToHex(vi, 1));
+          while (width > 0) and (Integer(Length(tmp)) < width) do
+            if hasZero then tmp := '0' + tmp else tmp := ' ' + tmp;
+          tmpLen := Length(tmp); if outPos + tmpLen >= OUTMAX then tmpLen := OUTMAX - 1 - outPos;
+          if tmpLen > 0 then begin Move(PAnsiChar(tmp)^, outBuf[outPos], tmpLen); Inc(outPos, tmpLen); end;
+        end;
+
+      // ── pointer ────────────────────────────────────────────────────────────
+      'p', 'P':
+        begin
+          vi := 0;
+          case v^.VType of
+            vtPointer: vi := Int64(PtrInt(v^.VPointer));
+            vtPChar:   vi := Int64(PtrInt(v^.VPChar));
+          end;
+          tmp := AnsiString('0x') + AnsiString(LowerCase(IntToHex(vi, 1)));
+          tmpLen := Length(tmp); if outPos + tmpLen >= OUTMAX then tmpLen := OUTMAX - 1 - outPos;
+          if tmpLen > 0 then begin Move(PAnsiChar(tmp)^, outBuf[outPos], tmpLen); Inc(outPos, tmpLen); end;
+        end;
+
+      // ── float fixed ────────────────────────────────────────────────────────
+      'f', 'F':
+        begin
+          vf := 0;
+          case v^.VType of
+            vtExtended: if v^.VExtended <> nil then vf := v^.VExtended^;
+            vtInteger:  vf := v^.VInteger;
+            vtInt64:    if v^.VInt64 <> nil then vf := v^.VInt64^;
+          end;
+          if not hasPrec then prec := 6;
+          Str(vf:0:prec, floatStr);
+          tmp := AnsiString(floatStr);
+          while (width > 0) and (Integer(Length(tmp)) < width) do
+            if hasZero then tmp := '0' + tmp else tmp := ' ' + tmp;
+          tmpLen := Length(tmp); if outPos + tmpLen >= OUTMAX then tmpLen := OUTMAX - 1 - outPos;
+          if tmpLen > 0 then begin Move(PAnsiChar(tmp)^, outBuf[outPos], tmpLen); Inc(outPos, tmpLen); end;
+        end;
+
+      // ── float general ──────────────────────────────────────────────────────
+      'g', 'G', 'e', 'E':
+        begin
+          vf := 0;
+          case v^.VType of
+            vtExtended: if v^.VExtended <> nil then vf := v^.VExtended^;
+            vtInteger:  vf := v^.VInteger;
+            vtInt64:    if v^.VInt64 <> nil then vf := v^.VInt64^;
+          end;
+          Str(vf, floatStr);
+          tmp := AnsiString(floatStr);
+          tmpLen := Length(tmp); if outPos + tmpLen >= OUTMAX then tmpLen := OUTMAX - 1 - outPos;
+          if tmpLen > 0 then begin Move(PAnsiChar(tmp)^, outBuf[outPos], tmpLen); Inc(outPos, tmpLen); end;
+        end;
+
+      // ── octal ──────────────────────────────────────────────────────────────
+      'o', 'O':
+        begin
+          vu := 0;
+          case v^.VType of
+            vtInteger: vu := QWord(v^.VInteger);
+          end;
+          tmp := '';
+          if vu = 0 then tmp := '0'
+          else while vu > 0 do begin tmp := AnsiString(Chr(Ord('0') + Integer(vu and 7))) + tmp; vu := vu shr 3; end;
+          tmpLen := Length(tmp); if outPos + tmpLen >= OUTMAX then tmpLen := OUTMAX - 1 - outPos;
+          if tmpLen > 0 then begin Move(PAnsiChar(tmp)^, outBuf[outPos], tmpLen); Inc(outPos, tmpLen); end;
+        end;
+    end; // case spec
+  end; // while p^ <> #0
+
+  // Flush any remaining literal text after the last spec
+  if segStart^ <> #0 then
+  begin
+    segLen := StrLen(segStart);
+    tmpLen := segLen;
+    if outPos + tmpLen >= OUTMAX then tmpLen := OUTMAX - 1 - outPos;
+    if tmpLen > 0 then begin Move(segStart^, outBuf[outPos], tmpLen); Inc(outPos, tmpLen); end;
   end;
+
+  outBuf[outPos] := #0;
+  StrCopy(buf, @outBuf[0]);
+end;
+
+procedure DelphiStrFmt(buf: PChar; fmt: PChar; args: array of const);
+var
+  realPtr: Pointer;
+  realHigh: SizeInt;
+begin
+  // Capture BEFORE any function call — registers clobbered after
+  realPtr := @args[0];
+  realHigh := High(args);
+  if realHigh < 0 then realPtr := nil;
+  DelphiStrFmtCore(buf, fmt, realPtr, realHigh);
 end;
 
 function IS_NAN(x: single): qboolean;
@@ -1861,13 +2125,13 @@ begin
   while (s2 <> in_) and (s2^ <> '/') do
     dec(s2);
 
-  if LongInt(s) - LongInt(s2) < 2 then
+  if PtrUInt(s) - PtrUInt(s2) < 2 then
     out_^ := #0
   else
   begin
     dec(s);
-    strncpy(out_, Pointer(Cardinal(s2) + 1), Cardinal(s) - Cardinal(s2));
-    out_[Cardinal(s) - Cardinal(s2)] := #0;
+    strncpy(out_, Pointer(PtrUInt(s2) + 1), PtrUInt(s) - PtrUInt(s2));
+    out_[PtrUInt(s) - PtrUInt(s2)] := #0;
   end;
 end;
 
@@ -1889,8 +2153,8 @@ begin
   while (s <> in_) and (s^ <> '/') do
     dec(s);
 
-  strncpy(out_, in_, LongInt(s) - LongInt(in_));
-  out_[LongInt(s) - LongInt(in_)] := #0;
+  strncpy(out_, in_, PtrUInt(s) - PtrUInt(in_));
+  out_[PtrUInt(s) - PtrUInt(in_)] := #0;
 end;
 
 (*
@@ -2068,8 +2332,15 @@ var
   _string: array[0..1024 - 1] of char;
 
 function va(format: PChar; const Args: array of const): PChar;
+var
+  realPtr: Pointer;
+  realHigh: SizeInt;
 begin
-  DelphiStrFmt(_string, format, args);
+  // Capture BEFORE any function call — registers get clobbered after
+  realPtr := @Args[0];
+  realHigh := High(Args);
+  if realHigh < 0 then realPtr := nil;
+  DelphiStrFmtCore(_string, format, realPtr, realHigh);
   Result := @_string;
 end;
 
@@ -2237,17 +2508,56 @@ begin
   result := Q_strncasecmp(s1, s2, 99999);
 end;
 
-procedure Com_sprintf(dest: PChar; size: Integer; fmt: PChar; const Args: array of const);
-var
-  bigbuffer: array[0..$10000 - 1] of char;
-  SLen: Integer;
+// Count format specifiers in a format string (e.g. '%s/%s' → 2).
+// Used by Com_sprintf to work around FPC aarch64 register-alias bug.
+function CountFmtSpecs(fmt: PChar): SizeInt;
+var p: PChar;
 begin
-  DelphiStrFmt(bigbuffer, fmt, Args);
-  SLen := StrLen(bigbuffer);
-  move(bigbuffer, dest^, Min(size, SLen + 1));
-  { Terminate string if needed }
-  if SLen >= size then
-    dest[size - 1] := #0;
+  Result := 0;
+  p := fmt;
+  while p^ <> #0 do
+  begin
+    if p^ = '%' then
+    begin
+      Inc(p);
+      if p^ = '%' then begin Inc(p); Continue; end; // literal %%
+      // skip flags, width, precision
+      while (p^ <> #0) and not (p^ in ['s','d','i','u','f','g','e','c','x','X','o','p','n','v']) do
+        Inc(p);
+      if p^ <> #0 then begin Inc(Result); Inc(p); end;
+    end
+    else
+      Inc(p);
+  end;
+end;
+
+procedure Com_sprintf(dest: PChar; size: Integer; fmt: PChar; const Args: array of const){$IFDEF DARWIN}; public name '_Com_sprintf_va'{$ELSE}; public name 'Com_sprintf_va'{$ENDIF};
+var
+  bigbuffer: PChar;
+  SLen: Integer;
+  realPtr: Pointer;
+  realHigh: SizeInt;
+begin
+  // Capture BEFORE any function call — registers clobbered after
+  realPtr := @Args[0];
+  realHigh := High(Args);
+  if realHigh < 0 then realPtr := nil;
+  GetMem(bigbuffer, $10000);
+  try
+    DelphiStrFmtCore(bigbuffer, fmt, realPtr, realHigh);
+    SLen := StrLen(bigbuffer);
+    Move(bigbuffer^, dest^, Min(size, SLen + 1));
+    if SLen >= size then
+      dest[size - 1] := #0;
+  finally
+    FreeMem(bigbuffer);
+  end;
+end;
+
+// No-args wrapper exported as the C symbol for callers that use external linkage
+procedure Com_sprintf_noargs(dest: PChar; size: Integer; fmt: PChar){$IFDEF DARWIN}; public name '_Com_sprintf'{$ELSE}; public name 'Com_sprintf'{$ENDIF};
+begin
+  Com_sprintf(dest, size, fmt, []);
 end;
 
 (*
@@ -2266,16 +2576,20 @@ Searches the string for the given
 key and returns the associated value, or an empty string.
 ===============
 *)
+{$PUSH}{$WARNINGS OFF}
 var
   value: array[0..1, 0..511] of Char;   // use two buffers so compares
-  valueindex: integer;                  // work without stomping on each other
+  valueindex: integer = 0;              // work without stomping on each other
+{$POP}
 
 function Info_ValueForKey(s, key: PChar): PChar;
 var
   pkey: array[0..511] of Char;
   o: PChar;
 begin
+  FillChar(pkey, SizeOf(pkey), #0);
   valueindex := valueindex xor 1;
+  FillChar(value[valueindex], SizeOf(value[valueindex]), #0);
   if s^ = '\' then
     inc(s);
   while true do
@@ -2331,6 +2645,8 @@ var
   pkey, value: array[0..511] of Char;
   o: PChar;
 begin
+  FillChar(pkey, SizeOf(pkey), #0);
+  FillChar(value, SizeOf(value), #0);
   if (pos('\', key) <> 0) then
   begin
     Com_Printf('Can''t use a key with a \'#13#10);
@@ -2396,7 +2712,7 @@ begin
     result := true;
 end;
 
-procedure Info_SetValueForKey(s, key, value: PChar);
+procedure Info_SetValueForKey(s, key, value: PChar){$IFDEF DARWIN}; public name '_Info_SetValueForKey'{$ELSE}; public name 'Info_SetValueForKey'{$ENDIF};
 var
   newi: array[0..MAX_INFO_STRING - 1] of Char;
   v: PChar;
@@ -2457,18 +2773,12 @@ begin
   s^ := #0;
 end;
 
-begin
-  //====================================================================
-
-// ... (rest of the file content)
-
 initialization
   // Check the size of standard types:
   Assert(sizeof(char) = 1);
   Assert(sizeof(integer) = 4);
   Assert(sizeof(single) = 4);
   Assert(sizeof(cardinal) = 4);
-  Assert(sizeof(pointer) = 4);
   Assert(sizeof(smallint) = 2);
 
   // Check the size of types defined in q_shared.h

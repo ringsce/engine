@@ -77,6 +77,9 @@ begin
   while (i < snd_linear_count) do
   begin
     // val = snd_p[i]>>8;
+    {$IFDEF PUREPASCAL}
+    val := snd_p^[i] div 256;
+    {$ELSE}
     asm
       mov eax, snd_p
       mov edx, i
@@ -84,6 +87,7 @@ begin
       sar eax, 8
       mov val, eax
     end;
+    {$ENDIF}
     if (val > $7FFF) then
       snd_out^[i] := $7FFF
     else if (val < SmallInt($8000)) then
@@ -92,6 +96,9 @@ begin
       snd_out^[i] := val;
 
     // val = snd_p[i+1]>>8;
+    {$IFDEF PUREPASCAL}
+    val := snd_p^[i + 1] div 256;
+    {$ELSE}
     asm
       mov eax, snd_p
       mov edx, i
@@ -99,6 +106,7 @@ begin
       sar eax, 8
       mov val, eax
     end;
+    {$ENDIF}
     if (val > $7FFF) then
       snd_out^[i + 1] := $7FFF
     else if (val < SmallInt($8000)) then
@@ -166,7 +174,7 @@ begin
     // handle recirculating buffer issues
     lpos := lpaintedtime and ((dma.samples shr 1) - 1);
 
-    snd_out := Pointer(Cardinal(pbuf) + (lpos shl 1) * SizeOf(SmallInt));
+    snd_out := Pointer(PtrUInt(pbuf) + (lpos shl 1) * SizeOf(SmallInt));
 
     snd_linear_count := (dma.samples shr 1) - lpos;
     if (lpaintedtime + snd_linear_count > endtime) then
@@ -177,7 +185,7 @@ begin
     // write a linear blast of samples
     S_WriteLinearBlastStereo16();
 
-    snd_p := Pointer(Cardinal(snd_p) + snd_linear_count * SizeOf(Cardinal));
+    snd_p := Pointer(PtrUInt(snd_p) + snd_linear_count * SizeOf(Cardinal));
     lpaintedtime := lpaintedtime + (snd_linear_count shr 1);
   end;
 end;
@@ -234,7 +242,7 @@ begin
       begin
         Dec(Count);
         val := p[0] shr 8;
-        p := Pointer(Cardinal(p) + step * SizeOf(Integer));
+        p := Pointer(PtrUInt(p) + step * SizeOf(Integer));
         if (val > $7FFF) then
           val := $7FFF
         else if (val < SmallInt($8000)) then
@@ -250,7 +258,7 @@ begin
       begin
         Dec(Count);
         val := p[0] shr 8;
-        p := Pointer(Cardinal(p) + step * SizeOf(Byte));
+        p := Pointer(PtrUInt(p) + step * SizeOf(Byte));
         if (val > $7FFF) then
           val := $7FFF
         else if (val < SmallInt($8000)) then
@@ -398,6 +406,7 @@ procedure S_InitScaletable;
 var
   i, j, scale: Integer;
 begin
+  if s_volume = nil then Exit;
   s_volume^.modified := false;
   for i := 0 to 31 do
   begin
@@ -423,7 +432,7 @@ begin
   //as it would always be zero.
   lscale := @snd_scaletable[ch^.leftvol shr 3];
   rscale := @snd_scaletable[ch^.rightvol shr 3];
-  sfx := Pointer(Cardinal(@sc^.data) + ch^.pos);
+  sfx := Pointer(PtrUInt(@sc^.data) + ch^.pos);
 
   samp := @paintbuffer[offset];
   for i := 0 to count - 1 do
@@ -520,12 +529,16 @@ var
 begin
   leftvol := ch^.leftvol * snd_vol;
   rightvol := ch^.rightvol * snd_vol;
-  sfx := Pointer(Cardinal(@sc^.data) + ch^.pos * SizeOf(SmallInt));
+  sfx := Pointer(PtrUInt(@sc^.data) + ch^.pos * SizeOf(SmallInt));
 
   samp := @paintbuffer[offset];
   for i := 0 to count - 1 do
   begin
     data := sfx[i];
+    {$IFDEF PUREPASCAL}
+    left  := (data * leftvol)  div 256;
+    right := (data * rightvol) div 256;
+    {$ELSE}
     asm
       mov edi, data
 
@@ -541,6 +554,7 @@ begin
       sar  eax, 8
       mov  right, eax
     end;
+    {$ENDIF}
     samp.left := samp.left + left;
     samp.right := samp.right + right;
     Inc(samp);

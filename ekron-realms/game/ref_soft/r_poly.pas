@@ -133,7 +133,7 @@ begin
     ts := _SAR(s_spanletvars.s, 16);
     tt := _SAR(s_spanletvars.t, 16);
 
-    btemp := PByte(Integer(s_spanletvars.pbase) + (ts) + (tt) * cachewidth)^;
+    btemp := PByte(PtrUInt(s_spanletvars.pbase) + (ts) + (tt) * cachewidth)^;
     if btemp <> 255 then
     begin
       if s_spanletvars.pz^ <= _SAR(s_spanletvars.izi, 16) then
@@ -144,8 +144,8 @@ begin
     end;
 
     Inc(s_spanletvars.izi, s_spanletvars.izistep);
-    Inc(Integer(s_spanletvars.pdest), 1);
-    Inc(Integer(s_spanletvars.pz), SizeOf(SmallInt));
+    Inc(s_spanletvars.pdest, 1);
+    Inc(s_spanletvars.pz, 1);
     Inc(s_spanletvars.s, s_spanletvars.sstep);
     Inc(s_spanletvars.t, s_spanletvars.tstep);
 
@@ -172,8 +172,8 @@ begin
 
   if (s_spanletvars.v and 1) <> 0 then
   begin
-    Inc(Integer(s_spanletvars.pdest), s_spanletvars.spancount);
-    Inc(Integer(s_spanletvars.pz), s_spanletvars.spancount * SizeOf(SmallInt));
+    Inc(s_spanletvars.pdest, s_spanletvars.spancount);
+    Inc(s_spanletvars.pz, s_spanletvars.spancount);
 
     if s_spanletvars.spancount = AFFINE_SPANLET_SIZE then
       Inc(s_spanletvars.izi, _SAL(s_spanletvars.izistep, AFFINE_SPANLET_SIZE_BITS))
@@ -186,8 +186,8 @@ begin
       Inc(s_spanletvars.s, s_spanletvars.sstep);
       Inc(s_spanletvars.t, s_spanletvars.tstep);
 
-      Inc(Integer(pdest), 1);
-      Inc(Integer(pz), SizeOf(SmallInt));
+      Inc(pdest, 1);
+      Inc(pz, 1);
       Dec(s_spanletvars.spancount);
     end;
 
@@ -200,7 +200,7 @@ begin
 //      tmp := r_turb_turb;
       sturb := _SAR(PIntegerArray(r_turb_turb)^[_SAR(s_spanletvars.t, 16) and (CYCLE - 1)], 16) and 63;
       tturb := _SAR(PIntegerArray(r_turb_turb)^[_SAR(s_spanletvars.s, 16) and (CYCLE - 1)], 16) and 63;
-      btemp := PByte(Integer(s_spanletvars.pbase) + (sturb) + _SAL(tturb, 6))^;
+      btemp := PByte(PtrUInt(s_spanletvars.pbase) + (sturb) + _SAL(tturb, 6))^;
 
       if pz^ <= _SAR(izi, 16) then
         pdest^ := btemp;
@@ -209,8 +209,8 @@ begin
       Inc(s_spanletvars.s, s_spanletvars.sstep);
       Inc(s_spanletvars.t, s_spanletvars.tstep);
 
-      Inc(Integer(pdest), 2);
-      Inc(Integer(pz), 2 * SizeOF(SmallInt));
+      Inc(pdest, 2);
+      Inc(pz, 2);
 
       Dec(s_spanletvars.spancount, 2);
     end;
@@ -236,8 +236,8 @@ begin
 
   if (s_spanletvars.v and 1) = 0 then
   begin
-    Inc(Integer(s_spanletvars.pdest), s_spanletvars.spancount);
-    Inc(Integer(s_spanletvars.pz), s_spanletvars.spancount * SizeOf(SmallInt));
+    Inc(s_spanletvars.pdest, s_spanletvars.spancount);
+    Inc(s_spanletvars.pz, s_spanletvars.spancount);
 
     if s_spanletvars.spancount = AFFINE_SPANLET_SIZE then
       Inc(s_spanletvars.izi, s_spanletvars.izistep shl AFFINE_SPANLET_SIZE_BITS)
@@ -250,8 +250,8 @@ begin
       Inc(s_spanletvars.s, s_spanletvars.sstep);
       Inc(s_spanletvars.t, s_spanletvars.tstep);
 
-      Inc(Integer(pdest));
-      Inc(Integer(pz), SizeOf(SmallInt));
+      Inc(pdest);
+      Inc(pz, 1);
       Dec(s_spanletvars.spancount);
     end;
 
@@ -262,14 +262,14 @@ begin
     begin
       // temporary conversion for pointer arithmetic
       tmp := r_turb_turb;
-      Inc(Integer(tmp), ((s_spanletvars.t shr 16) and (CYCLE - 1)) * SizeOf(Integer));
+      Inc(tmp, (s_spanletvars.t shr 16) and (CYCLE - 1));
       sturb := ((s_spanletvars.s + tmp^) shr 16) and 63;
       // temporary conversion for pointer arithmetic
       tmp := r_turb_turb;
-      Inc(Integer(tmp), ((s_spanletvars.s shr 16) and (CYCLE - 1)) * SizeOf(Integer));
+      Inc(tmp, (s_spanletvars.s shr 16) and (CYCLE - 1));
       tturb := ((s_spanletvars.t + tmp^) shr 16) and 63;
 
-      btemp := PByte(Integer(s_spanletvars.pbase) + (sturb) + (tturb shl 6))^;
+      btemp := PByte(PtrUInt(s_spanletvars.pbase) + (sturb) + (tturb shl 6))^;
 
       if pz^ <= (izi shr 16) then
         pdest^ := btemp;
@@ -278,16 +278,16 @@ begin
       Inc(s_spanletvars.s, s_spanletvars.sstep);
       Inc(s_spanletvars.t, s_spanletvars.tstep);
 
-      Inc(Integer(pdest), 2);
-      Inc(Integer(pz), 2 * SizeOf(SmallInt));
+      Inc(pdest, 2);
+      Inc(pz, 2);
 
       Dec(s_spanletvars.spancount, 2);
     end;
   end
   else
   begin
-    Inc(Integer(s_spanletvars.pdest), s_spanletvars.spancount);
-    Inc(Integer(s_spanletvars.pz), s_spanletvars.spancount * SizeOf(SmallInt));
+    Inc(s_spanletvars.pdest, s_spanletvars.spancount);
+    Inc(s_spanletvars.pz, s_spanletvars.spancount);
 
     if s_spanletvars.spancount = AFFINE_SPANLET_SIZE then
       Inc(s_spanletvars.izi, s_spanletvars.izistep shl AFFINE_SPANLET_SIZE_BITS)
@@ -298,14 +298,14 @@ begin
     begin
       // temporary conversion for pointer arithmetic
       tmp := r_turb_turb;
-      Inc(Integer(tmp), ((s_spanletvars.t shr 16) and (CYCLE - 1)) * SizeOf(Integer));
+      Inc(tmp, (s_spanletvars.t shr 16) and (CYCLE - 1));
       sturb := ((s_spanletvars.s + tmp^) shr 16) and 63;
       // temporary conversion for pointer arithmetic
       tmp := r_turb_turb;
-      Inc(Integer(tmp), ((s_spanletvars.s shr 16) and (CYCLE - 1)) * SizeOf(Integer));
+      Inc(tmp, (s_spanletvars.s shr 16) and (CYCLE - 1));
       tturb := ((s_spanletvars.t + tmp^) shr 16) and 63;
 
-      btemp := PByte(Integer(s_spanletvars.pbase) + (sturb) + (tturb shl 6))^;
+      btemp := PByte(PtrUInt(s_spanletvars.pbase) + (sturb) + (tturb shl 6))^;
 
       if pz^ <= (izi shr 16) then
         pdest^ := btemp;
@@ -314,8 +314,8 @@ begin
       Inc(s_spanletvars.s, s_spanletvars.sstep);
       Inc(s_spanletvars.t, s_spanletvars.tstep);
 
-      Inc(Integer(pdest));
-      Inc(Integer(pz), SizeOf(SmallInt));
+      Inc(pdest);
+      Inc(pz, 1);
 
       Dec(s_spanletvars.spancount);
     end;
@@ -336,26 +336,26 @@ begin
   repeat
     // temporary conversion for pointer arithmetic
     tmp := r_turb_turb;
-    Inc(Integer(tmp), ((s_spanletvars.t shr 16) and (CYCLE - 1)) * SizeOf(Integer));
+    Inc(tmp, (s_spanletvars.t shr 16) and (CYCLE - 1));
     sturb := ((s_spanletvars.s + tmp^) shr 16) and 63;
     // temporary conversion for pointer arithmetic
     tmp := r_turb_turb;
-    Inc(Integer(tmp), ((s_spanletvars.s shr 16) and (CYCLE - 1)) * SizeOf(Integer));
+    Inc(tmp, (s_spanletvars.s shr 16) and (CYCLE - 1));
     tturb := ((s_spanletvars.t + tmp^) shr 16) and 63;
 
-    btemp := PByte(Integer(s_spanletvars.pbase) + (sturb) + (tturb shl 6))^;
+    btemp := PByte(PtrUInt(s_spanletvars.pbase) + (sturb) + (tturb shl 6))^;
 
     if s_spanletvars.pz^ <= (s_spanletvars.izi shr 16) then
     begin
       // temporary conversion for pointer arithmetic
       tmp_b := vid.alphamap;
-      Inc(Integer(tmp_b), btemp * 256 + s_spanletvars.pdest^);
+      Inc(tmp_b, btemp * 256 + s_spanletvars.pdest^);
       s_spanletvars.pdest^ := tmp_b^;
     end;
 
     Inc(s_spanletvars.izi, s_spanletvars.izistep);
-    Inc(Integer(s_spanletvars.pdest));
-    Inc(Integer(s_spanletvars.pz), SizeOf(SmallInt));
+    Inc(s_spanletvars.pdest);
+    Inc(s_spanletvars.pz, 1);
     Inc(s_spanletvars.s, s_spanletvars.sstep);
     Inc(s_spanletvars.t, s_spanletvars.tstep);
 
@@ -380,19 +380,19 @@ begin
     Inc(tmp, (s_spanletvars.s shr 16) and (CYCLE - 1));
     tturb := ((s_spanletvars.t + tmp^) shr 16) and 63;
 
-    btemp := PByte(Integer(s_spanletvars.pbase) + (sturb) + (tturb shl 6))^;
+    btemp := PByte(PtrUInt(s_spanletvars.pbase) + (sturb) + (tturb shl 6))^;
 
     if s_spanletvars.pz^ <= (s_spanletvars.izi shr 16) then
     begin
       // temporary conversion for pointer arithmetic
       tmp_b := vid.alphamap;
-      Inc(Integer(tmp_b), btemp + s_spanletvars.pdest^ * 256);
+      Inc(tmp_b, btemp + s_spanletvars.pdest^ * 256);
       s_spanletvars.pdest^ := tmp_b^;
     end;
 
     Inc(s_spanletvars.izi, s_spanletvars.izistep);
-    Inc(Integer(s_spanletvars.pdest), 1);
-    Inc(Integer(s_spanletvars.pz), SizeOf(SmallInt));
+    Inc(s_spanletvars.pdest, 1);
+    Inc(s_spanletvars.pz, 1);
     Inc(s_spanletvars.s, s_spanletvars.sstep);
     Inc(s_spanletvars.t, s_spanletvars.tstep);
 
@@ -414,7 +414,7 @@ begin
     ts := _SAR(s_spanletvars.s, 16);
     tt := _SAR(s_spanletvars.t, 16);
 
-    btemp := PByte(Integer(s_spanletvars.pbase) + (ts) + (tt) * cachewidth)^;
+    btemp := PByte(PtrUInt(s_spanletvars.pbase) + (ts) + (tt) * cachewidth)^;
 
     if btemp <> 255 then
     begin
@@ -422,14 +422,14 @@ begin
       begin
         // temporary conversion for pointer arithmetic
         tmp_b := vid.alphamap;
-        Inc(Integer(tmp_b), btemp + s_spanletvars.pdest^ * 256);
+        Inc(tmp_b, btemp + s_spanletvars.pdest^ * 256);
         s_spanletvars.pdest^ := tmp_b^;
       end;
     end;
 
     Inc(s_spanletvars.izi, s_spanletvars.izistep);
-    Inc(Integer(s_spanletvars.pdest), 1);
-    Inc(Integer(s_spanletvars.pz), SizeOf(SmallInt));
+    Inc(s_spanletvars.pdest, 1);
+    Inc(s_spanletvars.pz, 1);
     Inc(s_spanletvars.s, s_spanletvars.sstep);
     Inc(s_spanletvars.t, s_spanletvars.tstep);
 
@@ -446,13 +446,13 @@ begin
     begin
       // temporary conversion for pointer arithmetic
       tmp_b := vid.alphamap;
-      Inc(Integer(tmp_b), r_polyblendcolor + s_spanletvars.pdest^ * 256);
+      Inc(tmp_b, r_polyblendcolor + s_spanletvars.pdest^ * 256);
       s_spanletvars.pdest^ := tmp_b^;
     end;
 
     Inc(s_spanletvars.izi, s_spanletvars.izistep);
-    Inc(Integer(s_spanletvars.pdest), 1);
-    Inc(Integer(s_spanletvars.pz), SizeOf(SmallInt));
+    Inc(s_spanletvars.pdest, 1);
+    Inc(s_spanletvars.pz, 1);
 
     Dec(s_spanletvars.spancount);
   until not (s_spanletvars.spancount > 0);
@@ -472,7 +472,7 @@ begin
     ts := _SAR(s_spanletvars.s, 16);
     tt := _SAR(s_spanletvars.t, 16);
 
-    btemp := PByte(Integer(s_spanletvars.pbase) + (ts) + (tt) * cachewidth)^;
+    btemp := PByte(PtrUInt(s_spanletvars.pbase) + (ts) + (tt) * cachewidth)^;
 
     if btemp <> 255 then
     begin
@@ -480,14 +480,14 @@ begin
       begin
         // temporary conversion for pointer arithmetic
         tmp_b := vid.alphamap;
-        Inc(Integer(tmp_b), btemp * 256 + s_spanletvars.pdest^);
+        Inc(tmp_b, btemp * 256 + s_spanletvars.pdest^);
         s_spanletvars.pdest^ := tmp_b^;
       end;
     end;
 
     Inc(s_spanletvars.izi, s_spanletvars.izistep);
-    Inc(Integer(s_spanletvars.pdest), 1);
-    Inc(Integer(s_spanletvars.pz), SizeOf(SmallInt));
+    Inc(s_spanletvars.pdest, 1);
+    Inc(s_spanletvars.pz, 1);
     Inc(s_spanletvars.s, s_spanletvars.sstep);
     Inc(s_spanletvars.t, s_spanletvars.tstep);
 
@@ -513,8 +513,8 @@ begin
   izi := s_spanletvars.izi;
   if IntPower(r_polydesc.stipple_parity, (s_spanletvars.v and 1)) > 0 then
   begin
-    Inc(Integer(s_spanletvars.pdest), s_spanletvars.spancount);
-    Inc(Integer(s_spanletvars.pz), s_spanletvars.spancount * SizeOf(SmallInt));
+    Inc(s_spanletvars.pdest, s_spanletvars.spancount);
+    Inc(s_spanletvars.pz, s_spanletvars.spancount);
 
     if s_spanletvars.spancount = AFFINE_SPANLET_SIZE then
       Inc(s_spanletvars.izi, (s_spanletvars.izistep shl AFFINE_SPANLET_SIZE_BITS))
@@ -527,8 +527,8 @@ begin
       Inc(s_spanletvars.s, s_spanletvars.sstep);
       Inc(s_spanletvars.t, s_spanletvars.tstep);
 
-      Inc(Integer(pdest), 1);
-      Inc(Integer(pz), SizeOf(SmallInt));
+      Inc(pdest, 1);
+      Inc(pz, 1);
       Dec(s_spanletvars.spancount);
     end;
 
@@ -540,7 +540,7 @@ begin
       s := _SAR(s_spanletvars.s, 16);
       t := _SAR(s_spanletvars.t, 16);
 
-      btemp := PByte(Integer(s_spanletvars.pbase) + (s) + (t * cachewidth))^;
+      btemp := PByte(PtrUInt(s_spanletvars.pbase) + (s) + (t * cachewidth))^;
 
       if btemp <> 255 then
       begin
@@ -552,8 +552,8 @@ begin
       Inc(s_spanletvars.s, s_spanletvars.sstep);
       Inc(s_spanletvars.t, s_spanletvars.tstep);
 
-      Inc(Integer(pdest), 2);
-      Inc(Integer(pz), 2 * SizeOf(SmallInt));
+      Inc(pdest, 2);
+      Inc(pz, 2);
 
       Dec(s_spanletvars.spancount, 2);
     end;
@@ -576,8 +576,8 @@ begin
   pz := s_spanletvars.pz;
   izi := s_spanletvars.izi;
 
-  Inc(Integer(s_spanletvars.pdest), s_spanletvars.spancount);
-  Inc(Integer(s_spanletvars.pz), s_spanletvars.spancount * SizeOf(SmallInt));
+  Inc(s_spanletvars.pdest, s_spanletvars.spancount);
+  Inc(s_spanletvars.pz, s_spanletvars.spancount);
 
   if (s_spanletvars.spancount = AFFINE_SPANLET_SIZE) then
     Inc(s_spanletvars.izi, (s_spanletvars.izistep shl AFFINE_SPANLET_SIZE_BITS))
@@ -592,8 +592,8 @@ begin
       Inc(s_spanletvars.s, s_spanletvars.sstep);
       Inc(s_spanletvars.t, s_spanletvars.tstep);
 
-      Inc(Integer(pdest), 1);
-      Inc(Integer(pz), SizeOf(SmallInt));
+      Inc(pdest, 1);
+      Inc(pz, 1);
       Dec(s_spanletvars.spancount);
     end;
 
@@ -605,7 +605,7 @@ begin
       s := _SAR(s_spanletvars.s, 16);
       t := _SAR(s_spanletvars.t, 16);
 
-      btemp := PByte(Integer(s_spanletvars.pbase) + (s) + (t * cachewidth))^;
+      btemp := PByte(PtrUInt(s_spanletvars.pbase) + (s) + (t * cachewidth))^;
 
       if btemp <> 255 then
       begin
@@ -617,8 +617,8 @@ begin
       Inc(s_spanletvars.s, s_spanletvars.sstep);
       Inc(s_spanletvars.t, s_spanletvars.tstep);
 
-      Inc(Integer(pdest), 2);
-      Inc(Integer(pz), 2 * SizeOf(SmallInt));
+      Inc(pdest, 2);
+      Inc(pz, 2);
 
       Dec(s_spanletvars.spancount, 2);
     end;
@@ -630,7 +630,7 @@ begin
       s := _SAR(s_spanletvars.s, 16);
       t := _SAR(s_spanletvars.t, 16);
 
-      btemp := PByte(Integer(s_spanletvars.pbase) + (s) + (t * cachewidth))^;
+      btemp := PByte(PtrUInt(s_spanletvars.pbase) + (s) + (t * cachewidth))^;
 
       if (btemp <> 255) then
       begin
@@ -642,8 +642,8 @@ begin
       Inc(s_spanletvars.s, s_spanletvars.sstep);
       Inc(s_spanletvars.t, s_spanletvars.tstep);
 
-      Inc(Integer(pdest), 1);
-      Inc(Integer(pz), SizeOf(SmallInt));
+      Inc(pdest, 1);
+      Inc(pz, 1);
 
       Dec(s_spanletvars.spancount);
     end;
@@ -689,7 +689,7 @@ begin
   for i := 0 to nump - 1 do
   begin
     dists[i] := DotProduct(vec3_p(instep)^, vec3_p(pclipnormal)^) - clipdist;
-    Inc(Integer(instep), SizeOf(vec5_t));
+    Inc(instep, 5);
   end;
 
 // handle wraparound case
@@ -705,7 +705,7 @@ begin
     if (dists[i] >= 0) then
     begin
       Move(instep^, outstep^, SizeOf(vec5_t));
-      Inc(Integer(outstep), SizeOf(vec5_t));
+      Inc(outstep, 5);
       Inc(outcount);
     end;
 
@@ -718,7 +718,7 @@ begin
     // split it into a new vertex
     frac := dists[i] / (dists[i] - dists[i + 1]);
 
-    vert2 := PSingle(Integer(instep) + SizeOf(vec5_t));
+    vert2 := PSingle(PtrUInt(instep) + SizeOf(vec5_t));
 
     vec5_p(outstep)^[0] := vec5_p(instep)^[0] + frac * (vec5_p(vert2)^[0] - vec5_p(instep)^[0]);
     vec5_p(outstep)^[1] := vec5_p(instep)^[1] + frac * (vec5_p(vert2)^[1] - vec5_p(instep)^[1]);
@@ -726,11 +726,11 @@ begin
     vec5_p(outstep)^[3] := vec5_p(instep)^[3] + frac * (vec5_p(vert2)^[3] - vec5_p(instep)^[3]);
     vec5_p(outstep)^[4] := vec5_p(instep)^[4] + frac * (vec5_p(vert2)^[4] - vec5_p(instep)^[4]);
 
-    Inc(Integer(outstep), SizeOf(vec5_t)); // "/" operator has been changed to "div"
+    Inc(outstep, 5); // "/" operator has been changed to "div"
     Inc(outcount);
 
     continue_:
-    Inc(Integer(instep), SizeOf(vec5_t));
+    Inc(instep, 5);
   end;
   result := outcount;
 end;
@@ -777,7 +777,7 @@ begin
     exit;
 
   repeat
-    s_spanletvars.pdest := PByte(Integer(d_viewbuffer) + d_scantable[pspan^.v] + pspan^.u);
+    s_spanletvars.pdest := PByte(PtrUInt(d_viewbuffer) + d_scantable[pspan^.v] + pspan^.u);
     s_spanletvars.pz := @PSmallIntArray(d_pzbuffer)^[(Integer(d_zwidth) * pspan^.v) + pspan^.u];
     s_spanletvars.u := pspan^.u;
     s_spanletvars.v := pspan^.v;
@@ -910,7 +910,7 @@ begin
     until (count <= 0);
 
     NextSpan:
-    Inc(Integer(pspan), SizeOf(espan_t));
+    Inc(pspan, 1);
 
   until (pspan^.count = DS_SPAN_LIST_END);
 end;
@@ -947,7 +947,7 @@ begin
 
   repeat
     pvert := @emitpoint_arrp(r_polydesc.pverts)^[i];
-    pnext := Pointer(Integer(pvert) - SizeOf(emitpoint_t));
+    pnext := Pointer(PtrUInt(pvert) - SizeOf(emitpoint_t));
 
     vbottom := q_shared.ceil(pnext^.v);
 
@@ -968,7 +968,7 @@ begin
         pspan^.u := _SAR(u, 16);
         pspan^.v := v;
         Inc(u, u_step);
-        Inc(Integer(pspan), SizeOf(espan_t));
+        Inc(pspan, 1);
       end;
     end;
 
@@ -1016,7 +1016,7 @@ begin
 
   repeat
     pvert := @emitpoint_arrp(r_polydesc.pverts)^[i];
-    pnext := Pointer(Integer(pvert) + SizeOf(emitpoint_t));
+    pnext := Pointer(PtrUInt(pvert) + SizeOf(emitpoint_t));
 
     vnext := pnext^.v;
     if (vnext < r_refdef.fvrecty_adj) then
@@ -1054,7 +1054,7 @@ begin
       begin
         pspan^.count := _SAR(u, 16) - pspan^.u;
         Inc(u, u_step);
-        Inc(Integer(pspan), SizeOf(espan_t));
+        Inc(pspan, 1);
       end;
     end;
 
@@ -1175,7 +1175,7 @@ begin
 
     scale := yscale * pout^.zi;
     pout^.v := (ycenter - scale * transformed[1]);
-    Inc(Integer(pv), SizeOf(vec5_t));
+    Inc(pv, 5);
   end;
 
 // draw it
@@ -1348,7 +1348,7 @@ begin
       ymax := pverts^.v;
       s_maxindex := i;
     end;
-    Inc(Integer(pverts), SizeOf(emitpoint_p));
+    Inc(pverts, 1);
   end;
 
   ymin := q_shared.ceil(ymin);

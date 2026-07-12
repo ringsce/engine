@@ -12,6 +12,21 @@ class ProfileController {
         $this->db = $db;
     }
     
+    public function getMyProfile(): void {
+        $auth = AuthMiddleware::handle();
+        $profile = new UserProfile($this->db);
+
+        if ($profile->findByUserId($auth->userId)) {
+            echo json_encode([
+                'success' => true,
+                'profile' => $profile->toArray()
+            ]);
+        } else {
+            http_response_code(404);
+            echo json_encode(['success' => false, 'message' => 'Profile not found']);
+        }
+    }
+
     public function getProfile(string $username): void {
         $profile = new UserProfile($this->db);
         

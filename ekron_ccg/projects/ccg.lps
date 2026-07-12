@@ -5,21 +5,24 @@
     <BuildModes Active="Default"/>
     <Units>
       <Unit>
-        <Filename Value="ccg.pas"/>
+        <Filename Value="ccg.lpr"/>
+        <IsPartOfProject Value="True"/>
+        <UsageCount Value="20"/>
+      </Unit>
+      <Unit>
+        <Filename Value="blackjackform.pas"/>
         <IsPartOfProject Value="True"/>
         <ComponentName Value="frmBlackjack"/>
         <HasResources Value="True"/>
         <ResourceBaseClass Value="Form"/>
-        <CursorPos X="79" Y="9"/>
-        <UsageCount Value="261"/>
-        <Loaded Value="True"/>
-        <LoadedDesigner Value="True"/>
+        <UnitName Value="BlackjackForm"/>
+        <UsageCount Value="20"/>
       </Unit>
       <Unit>
         <Filename Value="assetsmanager.pas"/>
         <IsPartOfProject Value="True"/>
         <UnitName Value="AssetsManager"/>
-        <EditorIndex Value="3"/>
+        <EditorIndex Value="2"/>
         <CursorPos X="20"/>
         <UsageCount Value="261"/>
         <Loaded Value="True"/>
@@ -43,9 +46,19 @@
         <UsageCount Value="235"/>
       </Unit>
       <Unit>
+        <Filename Value="ekrongamedx10.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="EkronGameDX10"/>
+        <IsVisibleTab Value="True"/>
+        <CursorPos X="22" Y="8"/>
+        <UsageCount Value="20"/>
+        <Loaded Value="True"/>
+      </Unit>
+      <Unit>
         <Filename Value="ekrongame.pas"/>
+        <IsPartOfProject Value="True"/>
         <UnitName Value="EkronGame"/>
-        <EditorIndex Value="5"/>
+        <EditorIndex Value="4"/>
         <TopLine Value="391"/>
         <CursorPos X="6" Y="424"/>
         <UsageCount Value="131"/>
@@ -53,46 +66,57 @@
       </Unit>
       <Unit>
         <Filename Value="solitaireform.pas"/>
+        <IsPartOfProject Value="True"/>
+        <ComponentName Value="frmSolitaire"/>
         <UnitName Value="SolitaireForm"/>
-        <EditorIndex Value="4"/>
+        <EditorIndex Value="3"/>
         <TopLine Value="946"/>
         <CursorPos X="5" Y="980"/>
         <UsageCount Value="131"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
+        <Filename Value="ekronccgform.pas"/>
+        <IsPartOfProject Value="True"/>
+        <ComponentName Value="frmEkronCCG"/>
+        <UnitName Value="EkronCCGForm"/>
+        <UsageCount Value="20"/>
+      </Unit>
+      <Unit>
+        <Filename Value="gamelauncherform.pas"/>
+        <IsPartOfProject Value="True"/>
+        <ComponentName Value="frmGameLauncher"/>
+        <UnitName Value="GameLauncherForm"/>
+        <UsageCount Value="20"/>
+      </Unit>
+      <Unit>
+        <Filename Value="introreaderform.pas"/>
+        <IsPartOfProject Value="True"/>
+        <ComponentName Value="frmIntroReader"/>
+        <UnitName Value="IntroReaderForm"/>
+        <UsageCount Value="20"/>
+      </Unit>
+      <Unit>
+        <Filename Value="ccg.pas"/>
+        <ComponentName Value="frmBlackjack"/>
+        <HasResources Value="True"/>
+        <ResourceBaseClass Value="Form"/>
+        <EditorIndex Value="-1"/>
+        <CursorPos X="79" Y="9"/>
+        <UsageCount Value="261"/>
+        <LoadedDesigner Value="True"/>
+      </Unit>
+      <Unit>
         <Filename Value="gamerules.pas"/>
         <UnitName Value="GameRules"/>
-        <EditorIndex Value="2"/>
+        <EditorIndex Value="1"/>
         <TopLine Value="358"/>
         <CursorPos X="13" Y="380"/>
         <UsageCount Value="75"/>
         <Loaded Value="True"/>
       </Unit>
-      <Unit>
-        <Filename Value="ekrongamedx10.pas"/>
-        <IsPartOfProject Value="True"/>
-        <UnitName Value="EkronGameDX10"/>
-        <IsVisibleTab Value="True"/>
-        <EditorIndex Value="1"/>
-        <CursorPos X="22" Y="8"/>
-        <UsageCount Value="20"/>
-        <Loaded Value="True"/>
-      </Unit>
     </Units>
-    <JumpHistory HistoryIndex="19">
-      <Position>
-        <Filename Value="ccg.pas"/>
-        <Caret Line="18" Column="46"/>
-      </Position>
-      <Position>
-        <Filename Value="ccg.pas"/>
-        <Caret Column="5"/>
-      </Position>
-      <Position>
-        <Filename Value="ccg.pas"/>
-        <Caret Line="20" Column="8"/>
-      </Position>
+    <JumpHistory HistoryIndex="10">
       <Position>
         <Filename Value="ekrongame.pas"/>
         <Caret Line="561" Column="22" TopLine="539"/>
@@ -100,22 +124,6 @@
       <Position>
         <Filename Value="solitaireform.pas"/>
         <Caret Line="65" Column="3" TopLine="65"/>
-      </Position>
-      <Position>
-        <Filename Value="ccg.pas"/>
-        <Caret Line="23" Column="58"/>
-      </Position>
-      <Position>
-        <Filename Value="ccg.pas"/>
-        <Caret Line="502" Column="5" TopLine="472"/>
-      </Position>
-      <Position>
-        <Filename Value="ccg.pas"/>
-        <Caret Column="14"/>
-      </Position>
-      <Position>
-        <Filename Value="ccg.pas"/>
-        <Caret Line="9" Column="68"/>
       </Position>
       <Position>
         <Filename Value="gamerules.pas"/>
@@ -153,17 +161,11 @@
         <Filename Value="solitaireform.pas"/>
         <Caret Line="975" Column="34" TopLine="948"/>
       </Position>
-      <Position>
-        <Filename Value="ccg.pas"/>
-        <Caret Line="19" Column="29" TopLine="9"/>
-      </Position>
-      <Position>
-        <Filename Value="ccg.pas"/>
-      </Position>
     </JumpHistory>
     <RunParams>
       <FormatVersion Value="2"/>
       <Modes ActiveMode=""/>
     </RunParams>
   </ProjectSession>
+  <SkipCheckLCLInterfaces Value="True"/>
 </CONFIG>

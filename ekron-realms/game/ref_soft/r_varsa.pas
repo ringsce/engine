@@ -6,14 +6,14 @@ unit r_varsa;
 interface
 
 uses
-  Windows,
   qasm_inc,
   d_if_inc;
 
-(* v THIS IS A HACK *)
-{$DEFINE id386}
-
-{$IFDEF id386}
+// These were originally asm-linkage globals shared between Pascal "setup"
+// code and x86 asm inner loops. The asm is gone (replaced by portable Pascal
+// in r_draw16/r_polysa/r_spr8/etc.), but the declarations are kept
+// unconditional and harmless in case any surrounding non-asm logic still
+// reads/writes them.
 
 //-------------------------------------------------------
 // ASM-only variables
@@ -198,8 +198,6 @@ var
   spr8entryvec_table: array[1..8] of DWord = (0,
     0, 0, 0, 0, 0, 0, 0);
   {Spr8Entry2_8, Spr8Entry3_8, Spr8Entry4_8, Spr8Entry5_8, Spr8Entry6_8, Spr8Entry7_8, Spr8Entry8_8);}
-
-{$ENDIF} // id386
 
 implementation
 end.

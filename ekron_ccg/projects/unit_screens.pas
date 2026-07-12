@@ -370,6 +370,11 @@ var
   Res:    TAuthResult;
   ErrMsg: string;
 begin
+  if FDB = nil then
+  begin
+    SetMessage('No database connection (running offline).', False);
+    Exit;
+  end;
   Res := FDB.LoginUser(Trim(FLogEmail.Text), FLogPass.Text, FUser, ErrMsg);
   if Res = arOk then
   begin
@@ -388,6 +393,12 @@ begin
   if FRegPass.Text <> FRegConfirm.Text then
   begin
     SetMessage('Passwords do not match.', False);
+    Exit;
+  end;
+
+  if FDB = nil then
+  begin
+    SetMessage('No database connection (running offline).', False);
     Exit;
   end;
 

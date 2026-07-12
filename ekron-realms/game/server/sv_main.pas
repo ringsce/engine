@@ -48,7 +48,7 @@ unit sv_main;
 interface
 
 uses
-  {$IFDEF WIN32}
+  {$IFDEF MSWINDOWS}
   Windows,
   {$ENDIF}
   SysUtils,
@@ -368,18 +368,22 @@ uses
   CPas,
   Cmd,
   Files,
-  {$IFDEF WIN32}
+  {$IFDEF MSWINDOWS}
   net_wins,
   q_shwin,
   {$ELSE}
+  {$IFDEF DARWIN}
   net_udp,
-  q_shlinux in '../linux/q_shlinux',
+  q_shmac,
+  {$ELSE}
+  net_udp,
+  q_shlinux,
+  {$ENDIF}
   {$ENDIF}
   net_chan,
   sv_ccmds,
   sv_send,
   sv_ents,
-  sv_init,
   sv_user,
   sv_game;
 
@@ -713,7 +717,7 @@ begin
   // this is the only place a client_t is ever initialized
   newcl^ := temp;
   sv_client := newcl;
-  edictnum := (Cardinal(newcl) - Cardinal(svs.clients)) div sizeof(client_s) + 1;
+  edictnum := (PtrUInt(newcl) - PtrUInt(svs.clients)) div sizeof(client_s) + 1;
   ent := EDICT_NUM(edictnum);
   newcl^.edict := ent;
   newcl^.challenge := challenge;        // save challenge for checksumming
@@ -782,9 +786,9 @@ begin
   i := Rcon_Validate();
 
   if (i = 0) then
-    Com_Printf('Bad rcon from %s:'#10'%s'#10, [NET_AdrToString(net_from), PChar(Pointer(Cardinal(net_message.data) + 4))])
+    Com_Printf('Bad rcon from %s:'#10'%s'#10, [NET_AdrToString(net_from), PChar(Pointer(PtrUInt(net_message.data) + 4))])
   else
-    Com_Printf('Rcon from %s:'#10'%s'#10, [NET_AdrToString(net_from), PChar(Pointer(Cardinal(net_message.data) + 4))]);
+    Com_Printf('Rcon from %s:'#10'%s'#10, [NET_AdrToString(net_from), PChar(Pointer(PtrUInt(net_message.data) + 4))]);
 
   Com_BeginRedirect(Integer(RD_PACKET), sv_outputbuf, SV_OUTPUTBUF_LENGTH, SV_FlushRedirect);
 
@@ -944,11 +948,7 @@ var
   cl: client_p;
   qport: integer;
 begin
-  {$IFDEF WIN32}
   while (NET_GetPacket(NS_SERVER, net_from, net_message)) do
-  {$ELSE}
-  while (NET_GetPacket(NS_SERVER, @net_from, @net_message)) do
-  {$ENDIF}
   begin
     // check for connectionless packet ($ffffffff) first
     if (PInteger(net_message.data)^ = -1) then
@@ -1299,7 +1299,7 @@ Only called at quake2.exe startup, not for each game
 ===============
 *)
 
-procedure SV_Init();
+procedure SV_Init;
 begin
   SV_InitOperatorCommands();
 

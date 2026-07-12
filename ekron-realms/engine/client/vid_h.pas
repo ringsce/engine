@@ -48,14 +48,14 @@ type
     width, height: integer;
   end;
 
-  // Video module initialisation etc
-  VID_Init = procedure;
-  VID_ShutDown = procedure;
-  VID_CheckChanges = procedure;
+  // Video module proc type aliases
+  TVID_Init = procedure;
+  TVID_ShutDown = procedure;
+  TVID_CheckChanges = procedure;
 
-  VID_MenuInit = procedure;
-  VID_MenuDraw = procedure;
-  VID_MenuKey = function(i: integer): pchar;
+  TVID_MenuInit = procedure;
+  TVID_MenuDraw = procedure;
+  TVID_MenuKey = function(i: integer): pchar;
 
 var
   viddef: viddef_t;

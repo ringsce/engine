@@ -34,7 +34,7 @@
 {.$DEFINE PARANOID}//Clootie: just to debug
 
 // qcommon.h -- definitions common between client and server, but not game.dll
-{$IFDEF WIN32}
+{$IFDEF MSWINDOWS}
 {$INCLUDE ..\Jedi.inc}
 {$ELSE}
 {$INCLUDE ../Jedi.inc}
@@ -54,7 +54,7 @@ uses
   q_shared_add,
   CVar
 {$IFNDEF COMPILER6_UP}
-{$IFDEF WIN32}
+{$IFDEF MSWINDOWS}
   ,Windows
 {$ENDIF}
 {$ENDIF};
@@ -67,7 +67,7 @@ const
 
   BASEDIRNAME = 'baseq2';
 
-{$IFDEF WIN32}
+{$IFDEF MSWINDOWS}
 const
 {$IFNDEF DEBUG}
   BUILDSTRING = 'Win32 RELEASE';
@@ -86,6 +86,14 @@ const
 
 const
   CPUSTRING = 'i386';
+{$ENDIF}
+
+{$IFDEF DARWIN}
+const
+  BUILDSTRING = 'macOS';
+
+const
+  CPUSTRING = 'aarch64';
 {$ENDIF}
 
   //============================================================================
@@ -424,8 +432,9 @@ type
 
 procedure Com_BeginRedirect(target: Integer; buffer: PChar; buffersize: Integer; flush: rd_flush_proc);
 procedure Com_EndRedirect;
-//procedure Com_Printf(fmt: PChar; args: array of const); overload;
-procedure Com_DPrintf(fmt: PChar; args: array of const); overload;
+procedure Com_Printf(fmt: PChar; const args: array of const); overload;
+procedure Com_Printf(fmt: PChar); overload;
+procedure Com_DPrintf(fmt: PChar; const args: array of const); overload;
 procedure Com_Error(code: Integer; fmt: PChar; args: array of const); overload;
 procedure Com_PrintfF(level: Integer; const fmt: string; const args: array of const);
 procedure Com_DPrintf(fmt: PChar); overload;
@@ -471,7 +480,7 @@ const
   NUMVERTEXNORMALS = 162;
 var
   bytedirs: array[0..NUMVERTEXNORMALS - 1] of vec3_t = (
-  {$IFDEF WIN32}
+  {$IFDEF MSWINDOWS}
   {$INCLUDE '..\client\anorms.inc'}
   {$ELSE}
   {$INCLUDE '../client/anorms.inc'}
@@ -498,22 +507,24 @@ uses
   sv_main,
   cl_scrn,
   CModel
-{$IFDEF WIN32}
-  ,
-  net_Wins,
-  q_shwin,
-  sys_win
+{$IFDEF MSWINDOWS}
+  ,net_wins
+  ,q_shwin
+  ,sys_win
+{$ELSE}
+  {$IFDEF DARWIN}
+  ,net_udp
+  ,q_shmac
+  ,sys_mac
+  {$ELSE}
+  ,net_udp
+  ,sys_linux
+  ,q_shlinux
+  {$ENDIF}
 {$ENDIF}
-{$IFDEF LINUX}
-  ,
-  net_udp,
-  sys_linux,
-  q_shlinux
-{$ENDIF}
-  ,
-  Console,
-  Keys,
-  CPas;
+  ,Console
+  ,Keys
+  ,CPas;
 
 // common.c -- misc functions used in client and server
 
@@ -587,13 +598,13 @@ Both client and server can use this, and it will output
 to the apropriate place.
 =============
 *}
-procedure Com_Printf(fmt: PChar; args: array of const);
+procedure Com_Printf_Impl(fmt: PChar; argsPtr: Pointer; argsHigh: SizeInt);
 var
   msg: array[0..MAXPRINTMSG - 1] of Char;
   name: array[0..MAX_QPATH - 1] of Char;
   TmpS: string;
 begin
-  DelphiStrFmt(msg, fmt, args);
+  DelphiStrFmtCore(msg, fmt, argsPtr, argsHigh);
 
   if (rd_target <> 0) then
   begin
@@ -608,10 +619,8 @@ begin
 
   Con_Print(msg);
 
-  // also echo to debugging console
   Sys_ConsoleOutput(msg);
 
-  // logfile
   if (logfile_active <> nil) and (logfile_active.value <> 0) then
   begin
     if (logfile <= 0) then
@@ -620,7 +629,6 @@ begin
 
       if (logfile_active.value > 2) then
       begin
-        { Juha: Append (was fopen "a") }
         logfile := FileOpen(name, fmOpenReadWrite);
         if logfile = -1 then
           logfile := FileCreate(name, fmOpenReadWrite);
@@ -628,35 +636,37 @@ begin
       end
       else
       begin
-        { Juha: Wipe existing (was fopen "w") }
         DeleteFile(name);
         logfile := FileCreate(name, fmOpenReadWrite);
       end;
 
-      //Clootie: need to clean up on error
       if logfile = -1 then
-      begin
         logfile := 0;
-      end;
     end;
 
     if (logfile > 0) then
     begin
-      // Juha: Because we don't have C-style autotranslating text file write
-      // routines, we need to manually format LF -> CRLF.
       TmpS := StringReplace(PChar(@msg), #10, #13#10, [rfReplaceAll]);
       if TmpS <> '' then
         FileWrite(logfile, TmpS[1], Length(TmpS));
     end;
-    if (logfile_active.value > 1) then
-      ;
-    //Flush(logfile^);          // force it to save every time
   end;
+end;
+
+procedure Com_Printf(fmt: PChar; const args: array of const){$IFDEF DARWIN}; public name '_Com_Printf_va'{$ELSE}; public name 'Com_Printf_va'{$ENDIF};
+var
+  realPtr: Pointer;
+  realHigh: SizeInt;
+begin
+  realPtr := @args[0];
+  realHigh := High(args);
+  if realHigh < 0 then realPtr := nil;
+  Com_Printf_Impl(fmt, realPtr, realHigh);
 end;
 
 // Overloaded version without parameters
 
-procedure Com_Printf(fmt: PChar);
+procedure Com_Printf(fmt: PChar){$IFDEF DARWIN}; public name '_Com_Printf'{$ELSE}; public name 'Com_Printf'{$ENDIF};
 begin
   Com_Printf(fmt, []);
 end;
@@ -668,16 +678,24 @@ Com_DPrintf
 A Com_Printf that only shows up if the "developer" cvar is set
 ================
 *}
-procedure Com_DPrintf(fmt: PChar; args: array of const);
+procedure Com_DPrintf_Impl(fmt: PChar; argsPtr: Pointer; argsHigh: SizeInt);
 var
   msg: array[0..MAXPRINTMSG - 1] of Char;
 begin
-  if (developer = nil) or (developer.value = 0) then
-    Exit;                               // don't confuse non-developers with techie stuff...
-
-  DelphiStrFmt(msg, fmt, args);
-
+  if (developer = nil) or (developer.value = 0) then Exit;
+  DelphiStrFmtCore(msg, fmt, argsPtr, argsHigh);
   Com_Printf('%s', [msg]);
+end;
+
+procedure Com_DPrintf(fmt: PChar; const args: array of const);
+var
+  realPtr: Pointer;
+  realHigh: SizeInt;
+begin
+  realPtr := @args[0];
+  realHigh := High(args);
+  if realHigh < 0 then realPtr := nil;
+  Com_DPrintf_Impl(fmt, realPtr, realHigh);
 end;
 
 // Overloaded version without parameters
@@ -685,6 +703,14 @@ end;
 procedure Com_DPrintf(fmt: PChar);
 begin
   Com_DPrintf(fmt, []);
+end;
+
+procedure Com_PrintfF(level: Integer; const fmt: string; const args: array of const);
+begin
+  if level = PRINT_DEVELOPER then
+    Com_DPrintf(PChar(Format(fmt, args)))
+  else
+    Com_Printf(PChar(Format(fmt, args)));
 end;
 
 {*
@@ -701,12 +727,20 @@ const
   msg: array[0..MAXPRINTMSG - 1] of Char = #0;
   recursive: qboolean = False;
 {$IFDEF COMPILER6_UP}{$WRITEABLECONST OFF}{$ENDIF}
+var
+  realPtr: Pointer;
+  realHigh: SizeInt;
 begin
+  // Capture BEFORE any function call
+  realPtr := @args[0];
+  realHigh := High(args);
+  if realHigh < 0 then realPtr := nil;
+
   if (recursive) then
     Sys_Error('recursive error after: %s', [msg]);
   recursive := True;
 
-  DelphiStrFmt(msg, fmt, args);
+  DelphiStrFmtCore(msg, fmt, realPtr, realHigh);
 
   if (code = ERR_DISCONNECT) then
   begin
@@ -771,7 +805,7 @@ end;
 Com_ServerState
 ==================
 *}
-function Com_ServerState: Integer;
+function Com_ServerState: Integer; cdecl{$IFDEF DARWIN}; public name '_Com_ServerState'{$ELSE}; public name 'Com_ServerState'{$ENDIF};
 begin
   Result := server_state;
 end;
@@ -1409,7 +1443,7 @@ begin
     buf.overflowed := True;
   end;
 
-  Result := Pointer(Integer(buf.data) + buf.cursize);
+  Result := Pointer(PtrUInt(buf.data) + PtrUInt(buf.cursize));
   buf.cursize := buf.cursize + length;
 end;
 
@@ -1429,7 +1463,7 @@ begin
     if (buf.data[buf.cursize - 1] <> 0) then
       Move(data^, SZ_GetSpace(buf, len)^, len) // no trailing 0
     else
-      Move(data^, Pointer(Cardinal(SZ_GetSpace(buf, len - 1)) - 1)^, len) // write over trailing 0
+      Move(data^, Pointer(PtrUInt(SZ_GetSpace(buf, len - 1)) - 1)^, len) // write over trailing 0
   end
   else
     Move(data^, SZ_GetSpace(buf, len)^, len) // no trailing 0
@@ -1547,6 +1581,8 @@ var
   o: PChar;
   l: Integer;
 begin
+  FillChar(key, SizeOf(key), #0);
+  FillChar(value, SizeOf(value), #0);
   if (s^ = '\') then
     Inc(s);
 
@@ -1628,7 +1664,7 @@ var
 Z_Free
 ========================
 *}
-procedure Z_Free(ptr: Pointer);
+procedure Z_Free(ptr: Pointer); cdecl{$IFDEF DARWIN}; public name '_Z_Free'{$ELSE}; public name 'Z_Free'{$ENDIF};
 var
   z: zhead_p;
 begin
@@ -1671,7 +1707,7 @@ begin
   begin
     next := z.next;
     if (z.tag = tag) then
-      Z_Free(Pointer(Integer(z) + 1 * SizeOf(zhead_t)));
+      Z_Free(Pointer(PtrUInt(z) + PtrUInt(SizeOf(zhead_t))));
     z := next;
   end;
 end;
@@ -1713,7 +1749,7 @@ end;
 Z_Malloc
 ========================
 *}
-function Z_Malloc(size: Integer): Pointer;
+function Z_Malloc(size: Integer): Pointer; cdecl{$IFDEF DARWIN}; public name '_Z_Malloc'{$ELSE}; public name 'Z_Malloc'{$ENDIF};
 begin
   Result := Z_TagMalloc(size, 0);
 end;
@@ -1864,7 +1900,7 @@ begin
     Sys_Error('sequence < 0, this shouldn''t happen'#10, []);
 
   // p = chktbl + (sequence % (sizeof(chktbl) - 4));
-  p := Pointer(Integer(@chktbl) + sequence mod (SizeOf(chktbl) - 4));
+  p := Pointer(PtrUInt(@chktbl) + PtrUInt(sequence mod (SizeOf(chktbl) - 4)));
 
   if (length > 60) then
     length := 60;
@@ -1953,27 +1989,16 @@ begin
     // prepare enough of the subsystems to handle
     // cvar and command buffer management
     COM_InitArgv(argc, argv);
-
     Swap_Init;
     Cbuf_Init;
-
     Cmd_Init;
     Cvar_Init;
-
     Key_Init;
-
-    // we need to add the early commands twice, because
-    // a basedir or cddir needs to be set before execing
-    // config files, but we want other parms to override
-    // the settings of the config files
     Cbuf_AddEarlyCommands(False);
     Cbuf_Execute;
-
     FS_InitFilesystem;
-
     Cbuf_AddText('exec default.cfg'#10);
     Cbuf_AddText('exec config.cfg'#10);
-
     Cbuf_AddEarlyCommands(True);
     Cbuf_Execute;
 
@@ -2003,13 +2028,10 @@ begin
       Cmd_AddCommand('quit', Com_Quit);
 
     Sys_Init;
-
     NET_Init;
     Netchan_Init;
-
     SV_Init;
     CL_Init;
-
     // add + commands from command line
     if not Cbuf_AddLateCommands then
     begin                               // if the user didn't give any commands, run default action
@@ -2025,7 +2047,7 @@ begin
       SCR_EndLoadingPlaque;
     end;
 
-    Com_Printf('====== Quake2 Initialized ======'#10#10, []);
+    Com_Printf('====== Ekron Realms Initialized ======'#10#10, []);
   except
     on E: Exception do
       Sys_Error('Error during initialization (exception=%s)', [E.Message]);

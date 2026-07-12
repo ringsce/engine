@@ -68,10 +68,14 @@ uses
   sv_init,
   sv_send,
   sv_world,
-  {$IFDEF WIN32}
+  {$IFDEF MSWINDOWS}
   sys_win,
   {$ELSE}
-  sys_linux in '../linux/sys_linux',
+  {$IFDEF DARWIN}
+  sys_mac,
+  {$ELSE}
+  sys_linux,
+  {$ENDIF}
   {$ENDIF}
   cl_scrn,
   q_shared,
@@ -121,7 +125,10 @@ procedure PF_dprintf(fmt: PChar; args: array of const);
 var
   msg: array[0..1023] of char;
 begin
-  DelphiStrFmt(msg, fmt, args);
+  if High(args) >= 0 then
+    DelphiStrFmtCore(msg, fmt, @args[0], High(args))
+  else
+    DelphiStrFmtCore(msg, fmt, nil, -1);
   Com_Printf('%s', [msg]);
 end;
 
@@ -146,7 +153,10 @@ begin
       Com_Error(ERR_DROP, 'cprintf to a non-client');
   end;
 
-  DelphiStrFmt(msg, fmt, args);
+  if High(args) >= 0 then
+    DelphiStrFmtCore(msg, fmt, @args[0], High(args))
+  else
+    DelphiStrFmtCore(msg, fmt, nil, -1);
   if (ent <> nil) then
   begin
     client := client_p(svs.clients);
@@ -174,7 +184,10 @@ begin
   if (n < 1) or (n > maxclients.value) then
     exit;                               // Com_Error (ERR_DROP, "centerprintf to a non-client");
 
-  DelphiStrFmt(msg, fmt, args);
+  if High(args) >= 0 then
+    DelphiStrFmtCore(msg, fmt, @args[0], High(args))
+  else
+    DelphiStrFmtCore(msg, fmt, nil, -1);
 
   MSG_WriteByte(sv.multicast, Integer(svc_centerprint));
   MSG_WriteString(sv.multicast, msg);

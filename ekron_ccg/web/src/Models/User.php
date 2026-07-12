@@ -10,7 +10,8 @@ class User {
     public string $passwordHash;
     public bool $isVerified = false;
     public bool $twoFactorEnabled = true;
-    
+    public string $role = 'user';
+
     public function __construct(PDO $db) {
         $this->db = $db;
     }
@@ -24,8 +25,8 @@ class User {
         $result = $stmt->execute([
             $this->email,
             $this->passwordHash,
-            $this->isVerified,
-            $this->twoFactorEnabled
+            (int)$this->isVerified,
+            (int)$this->twoFactorEnabled
         ]);
         
         if ($result) {
@@ -46,6 +47,7 @@ class User {
             $this->passwordHash = $user['password_hash'];
             $this->isVerified = (bool)$user['is_verified'];
             $this->twoFactorEnabled = (bool)$user['two_factor_enabled'];
+            $this->role = $user['role'] ?? 'user';
             return true;
         }
         
@@ -63,6 +65,7 @@ class User {
             $this->passwordHash = $user['password_hash'];
             $this->isVerified = (bool)$user['is_verified'];
             $this->twoFactorEnabled = (bool)$user['two_factor_enabled'];
+            $this->role = $user['role'] ?? 'user';
             return true;
         }
         
@@ -79,7 +82,8 @@ class User {
             'id' => $this->id,
             'email' => $this->email,
             'isVerified' => $this->isVerified,
-            'twoFactorEnabled' => $this->twoFactorEnabled
+            'twoFactorEnabled' => $this->twoFactorEnabled,
+            'role' => $this->role
         ];
     }
 }

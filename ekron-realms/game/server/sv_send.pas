@@ -67,7 +67,7 @@ uses
   Common,
   CModel,
   CPas,
-  {$IFDEF WIN32}
+  {$IFDEF MSWINDOWS}
   q_shwin,
   {$ELSE}
   //q_shlinux,
@@ -121,7 +121,10 @@ begin
   if (level < cl.messagelevel) then
     exit;
 
-  DelphiStrFmt(msg, fmt, args);
+  if High(args) >= 0 then
+    DelphiStrFmtCore(msg, fmt, @args[0], High(args))
+  else
+    DelphiStrFmtCore(msg, fmt, nil, -1);
 
   MSG_WriteByte(cl.netchan.message, Integer(svc_print));
   MSG_WriteByte(cl.netchan.message, level);
@@ -143,7 +146,10 @@ var
   cl: client_p;
   i: integer;
 begin
-  DelphiStrFmt(string_, fmt, args);
+  if High(args) >= 0 then
+    DelphiStrFmtCore(string_, fmt, @args[0], High(args))
+  else
+    DelphiStrFmtCore(string_, fmt, nil, -1);
 
   // echo to console
   if (dedicated.value <> 0) then
@@ -199,7 +205,10 @@ begin
   if (Integer(sv.state) = 0) then
     exit;
 
-  DelphiStrFmt(string_, fmt, args);
+  if High(args) >= 0 then
+    DelphiStrFmtCore(string_, fmt, @args[0], High(args))
+  else
+    DelphiStrFmtCore(string_, fmt, nil, -1);
 
   MSG_WriteByte(sv.multicast, Integer(svc_stufftext));
   MSG_WriteString(sv.multicast, string_);
@@ -295,11 +304,6 @@ begin
         mask := PByteArray(CM_ClusterPVS(cluster));
       end;
 
-  else
-    begin
-      mask := nil;
-      Com_Error(ERR_FATAL, 'SV_Multicast: bad to:%i', [Integer(to_)]);
-    end;
   end;
 
   // send the data to all relevent clients

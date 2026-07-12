@@ -114,19 +114,23 @@ uses
   CVar,
   cl_cin,
   cl_inv,
-  {$IFDEF WIN32}
-  cd_win,
+  {$IFDEF MSWINDOWS}
   q_shwin,
   vid_dll,
   {$ELSE}
-  cd_sdl,
+  {$IFDEF DARWIN}
+  q_shmac,
+  vid_macos,
+  {$ELSE}
   q_shlinux,
   vid_so,
+  {$ENDIF}
   {$ENDIF}
   snd_dma,
   cl_main,
   cl_view,
-  menu;
+  menu,
+  RealmsStats;
 
 type
   dirty_t = record
@@ -268,7 +272,11 @@ var
   line: array[0..64 - 1] of char;
   i, j, l: integer;
 begin
+  // str is server-controlled (svc_centerprint, up to ~2047 bytes); strncpy
+  // alone won't null-terminate if it's >= sizeof(scr_centerstring), leaving
+  // later reads of this buffer to run off the end looking for a #0.
   strncpy(scr_centerstring, str, sizeof(scr_centerstring) - 1);
+  scr_centerstring[sizeof(scr_centerstring) - 1] := #0;
   scr_centertime_off := scr_centertime.value;
   scr_centertime_start := cl.time;
 
@@ -311,7 +319,7 @@ begin
     line[i] := #10;
     line[i + 1] := #0;
 
-    Com_Printf('%s', [line]);
+    Com_Printf(PChar(@line[0]));
 
     while (s^ <> #0) and (s^ <> #10) do
       Inc(s);
@@ -649,7 +657,6 @@ procedure SCR_BeginLoadingPlaque;
 begin
   S_StopAllSounds();
   cl.sound_prepped := false;            // don't play ambients
-  CDAudio_Stop();
   if (cls.disable_screen <> 0) then
     exit;
   if (developer.value <> 0) then
@@ -703,11 +710,11 @@ begin
   *)
   if (a.model = b.model) then
   begin
-    Result := Cardinal(a.skin) - Cardinal(b.skin);
+    Result := Integer(PtrUInt(a.skin) - PtrUInt(b.skin));
   end
   else
   begin
-    Result := Cardinal(a.model) - Cardinal(b.model);
+    Result := Integer(PtrUInt(a.model) - PtrUInt(b.model));
   end;
 end;
 
@@ -1375,6 +1382,98 @@ begin
   SCR_ExecuteLayoutString(cl.layout);
 end;
 
+(*
+================
+SCR_DrawMinimap
+
+Top-left top-down minimap: a bordered box centered on the local player,
+with a marker for the player (plus a short facing tick) and a dot for
+every other known entity in cl_entities. Built entirely from re.DrawFill,
+so it works unchanged under ref_soft/ref_gl/ref_gl2.
+================
+*)
+const
+  MINIMAP_X = 8;
+  MINIMAP_Y = 8;
+  MINIMAP_SIZE = 64;
+  MINIMAP_RANGE = 768.0;        // world units from center to edge
+
+procedure SCR_DrawMinimap;
+var
+  i, half, ex, ey: Integer;
+  scale, px, py, dx, dy, yaw, fwdx, fwdy: Single;
+begin
+  half := MINIMAP_SIZE div 2;
+  scale := half / MINIMAP_RANGE;
+
+  // background + border
+  re.DrawFill(MINIMAP_X, MINIMAP_Y, MINIMAP_SIZE, MINIMAP_SIZE, 0);
+  re.DrawFill(MINIMAP_X, MINIMAP_Y, MINIMAP_SIZE, 1, 15);
+  re.DrawFill(MINIMAP_X, MINIMAP_Y + MINIMAP_SIZE - 1, MINIMAP_SIZE, 1, 15);
+  re.DrawFill(MINIMAP_X, MINIMAP_Y, 1, MINIMAP_SIZE, 15);
+  re.DrawFill(MINIMAP_X + MINIMAP_SIZE - 1, MINIMAP_Y, 1, MINIMAP_SIZE, 15);
+
+  px := cl.refdef.vieworg[0];
+  py := cl.refdef.vieworg[1];
+
+  // other entities, projected top-down relative to the player
+  for i := 1 to MAX_EDICTS - 1 do
+  begin
+    if (cl_entities[i].current.modelindex = 0) then
+      continue;
+    if (i = cl.playernum + 1) then
+      continue;
+
+    dx := cl_entities[i].current.origin[0] - px;
+    dy := cl_entities[i].current.origin[1] - py;
+    if (Abs(dx) > MINIMAP_RANGE) or (Abs(dy) > MINIMAP_RANGE) then
+      continue;
+
+    ex := MINIMAP_X + half + Round(dx * scale);
+    ey := MINIMAP_Y + half - Round(dy * scale); // screen y grows downward
+    re.DrawFill(ex, ey, 2, 2, 242);             // red dot
+  end;
+
+  // player marker, plus a short tick showing view yaw
+  re.DrawFill(MINIMAP_X + half - 1, MINIMAP_Y + half - 1, 2, 2, 224);
+
+  yaw := cl.refdef.viewangles[1] * (PI / 180.0);
+  fwdx := Cos(yaw);
+  fwdy := Sin(yaw);
+  ex := MINIMAP_X + half + Round(fwdx * (half - 4));
+  ey := MINIMAP_Y + half - Round(fwdy * (half - 4));
+  re.DrawFill(ex, ey, 1, 1, 224);
+end;
+
+(*
+================
+SCR_DrawRealmsStats
+
+Overlay of the RealmsStats kills/deaths/score/level tracker. Renders
+through re.DrawChar (via DrawString), same as the rest of the HUD, so it
+works unchanged under ref_soft/ref_gl/ref_gl2.
+================
+*)
+procedure SCR_DrawRealmsStats;
+var
+  i, y: Integer;
+begin
+  if (Length(RealmsStats.AllStats) = 0) then
+    exit;
+
+  y := MINIMAP_Y + MINIMAP_SIZE + 8;
+  DrawString(8, y, 'Player Stats');
+  Inc(y, 8);
+
+  for i := 0 to High(RealmsStats.AllStats) do
+  begin
+    with RealmsStats.AllStats[i] do
+      DrawString(8, y, va('%s  K:%d D:%d Sc:%d Lv:%d',
+        [Name, Kills, Deaths, Score, Level]));
+    Inc(y, 8);
+  end;
+end;
+
 //=======================================================
 
 (*
@@ -1505,6 +1604,8 @@ begin
         CL_DrawInventory();
 
       SCR_DrawNet();
+      SCR_DrawMinimap();
+      SCR_DrawRealmsStats();
       SCR_CheckDrawCenterString();
 
       if (scr_timegraph.value <> 0) then

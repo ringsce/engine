@@ -31,7 +31,7 @@
 {    Now all external dependencies are cleaned up.                           }
 {                                                                            }
 {----------------------------------------------------------------------------}
-{$IFDEF WIN32}
+{$IFDEF MSWINDOWS}
 {$INCLUDE ../Jedi.inc}
 {$ELSE}
 {$INCLUDE ../Jedi.inc}
@@ -49,7 +49,7 @@ uses
   Q_Shared,
   Common
   {$IFNDEF COMPILER6_UP}
-  {$IFDEF WIN32}
+  {$IFDEF MSWINDOWS}
   ,Windows
   {$ENDIF}
   {$ENDIF};
@@ -129,12 +129,14 @@ function Netchan_Process(var chan: netchan_t; var msg: sizebuf_t): qboolean;
 
 function Netchan_CanReliable(const chan: netchan_t): qboolean;
 
+function NET_AdrToString(const adr: netadr_t): AnsiString;
+
 implementation
 
 uses
   SysUtils,
   CVar
-{$IFDEF WIN32}
+{$IFDEF MSWINDOWS}
   ,net_wins
   ,q_shwin
 {$ENDIF}

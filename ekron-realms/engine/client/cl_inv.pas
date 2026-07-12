@@ -49,14 +49,19 @@ uses
   q_shared,
   keys,
   client,
-  {$IFDEF WIN32}
+  {$IFDEF MSWINDOWS}
   vid_dll,
   {$ELSE}
+  {$IFDEF DARWIN}
+  vid_macos,
+  {$ELSE}
   vid_so,
+  {$ENDIF}
   {$ENDIF}
   cl_main,
   cl_scrn,
   net_chan,
+  vid_h,
   sysutils;
 
 (*

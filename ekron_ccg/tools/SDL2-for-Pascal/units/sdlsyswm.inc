@@ -25,15 +25,19 @@
  *)
 {$UNDEF SDL_VIDEO_DRIVER_DIRECTFB}
 
-{$IFDEF DARWIN}
+{$IF DEFINED(DARWIN) AND NOT DEFINED(IOS) AND NOT DEFINED(IPHONESIM)}
    {$DEFINE SDL_VIDEO_DRIVER_COCOA}
-{$ENDIF}
+{$IFEND}
 
-(*
- * Disabled because it's a Mac-specific video driver and we have no means of testing it.
- * If you own a Mac, feel welcome to enable this and check if it actually compiles and doesn't break anything.
- *)
-{$UNDEF SDL_VIDEO_DRIVER_UIKIT}
+{$IF DEFINED(IOS) OR DEFINED(IPHONESIM)}
+   {$DEFINE SDL_VIDEO_DRIVER_UIKIT}
+{$ELSE}
+   (*
+    * Disabled because it's a Mac-specific video driver and we have no means of testing it.
+    * If you own a Mac, feel welcome to enable this and check if it actually compiles and doesn't break anything.
+    *)
+   {$UNDEF SDL_VIDEO_DRIVER_UIKIT}
+{$ENDIF}
 
 (* 
  * Disabled because FPC does not ship a Wayland unit.

@@ -294,7 +294,7 @@ begin
     goto nextedge;
 
     pushback:
-    if (Integer(pedge) = Integer(@edge_aftertail)) then
+    if (PtrUInt(pedge) = PtrUInt(@edge_aftertail)) then
       Exit;
 
  // push it back to keep it sorted
@@ -317,7 +317,7 @@ begin
     pwedge^.next := pedge;
 
     pedge := pnext_edge;
-    if (Integer(pedge) = Integer(@edge_tail)) then
+    if (PtrUInt(pedge) = PtrUInt(@edge_tail)) then
       Exit;
   end;
 end;
@@ -342,7 +342,7 @@ begin
   if (iu > surf^.last_u) then
   begin
     span := span_p;
-    Inc(Integer(span_p), SizeOf(espan_t));
+    Inc(span_p, 1);
     span^.u := surf^.last_u;
     span^.count := iu - span^.u;
     span^.v := current_iv;
@@ -354,7 +354,7 @@ begin
   repeat
     surf^.spanstate := 0;
     surf := surf^.next;
-  until (Integer(surf) = Integer(@PSurf_tArray(surfaces)^[1]));
+  until (PtrUInt(surf) = PtrUInt(@PSurf_tArray(surfaces)^[1]));
 end;
 
 (*
@@ -425,7 +425,7 @@ begin
     if (iu > surf2^.last_u) then
     begin
       span := span_p;
-      Inc(Integer(span_p), SizeOf(espan_t));
+      Inc(span_p, 1);
       span^.u := surf2^.last_u;
       span^.count := iu - span^.u;
       span^.v := current_iv;
@@ -462,14 +462,14 @@ begin
   Dec(surf^.spanstate, 1);
   if (surf^.spanstate = 0) then
   begin
-    if (Integer(surf) = Integer(@PSurf_tArray(surfaces)^[1].next)) then
+    if (PtrUInt(surf) = PtrUInt(@PSurf_tArray(surfaces)^[1].next)) then
     begin
   // emit a span (current top going away)
       iu := _SAR(edge^.u, 20);
       if (iu > surf^.last_u) then
       begin
         span := span_p;
-        Inc(Integer(span_p), SizeOf(espan_t));
+        Inc(span_p, 1);
         span^.u := surf^.last_u;
         span^.count := iu - span^.u;
         span^.v := current_iv;
@@ -600,7 +600,7 @@ begin
       if (iu > surf2^.last_u) then
       begin
         span := span_p;
-        Inc(Integer(span_p), SizeOf(espan_t));
+        Inc(span_p, 1);
         span^.u := surf2^.last_u;
         span^.count := iu - span^.u;
         span^.v := current_iv;
@@ -639,7 +639,7 @@ begin
 
 // generate spans
   edge := edge_head.next;
-  while (Integer(edge) <> Integer(@edge_tail)) do
+  while (PtrUInt(edge) <> PtrUInt(@edge_tail)) do
 //	for (edge=edge_head.next ; edge != &edge_tail; edge=edge->next) then
   begin
     if (edge^.surfs[0] <> 0) then
@@ -678,7 +678,7 @@ begin
 
 // generate spans
   edge := edge_head.next;
-  while (Integer(edge) <> Integer(@edge_tail)) do
+  while (PtrUInt(edge) <> PtrUInt(@edge_tail)) do
 //	for (edge=edge_head.next ; edge != &edge_tail; edge=edge->next) then
   begin
     if (edge^.surfs[0] <> 0) then
@@ -715,7 +715,7 @@ var
   s: surf_p;
 begin
 //	basespan_p = (espan_t *)((long)(basespans + CACHE_SIZE - 1) & ~(CACHE_SIZE - 1));
-  basespan_p := espan_p(Integer(@basespans[(CACHE_SIZE - 1) * sizeof(espan_t)]) and ($FFFFFFFF xor (CACHE_SIZE - 1)));
+  basespan_p := espan_p(PtrUInt(@basespans[(CACHE_SIZE - 1) * sizeof(espan_t)]) and (not PtrUInt(CACHE_SIZE - 1)));
 
 //	max_span_p = &basespan_p[MAXSPANS - r_refdef.vrect.width];
   max_span_p := @PEspan_tArray(basespan_p)^[MAXSPANS - r_refdef.vrect.width];
@@ -771,7 +771,7 @@ begin
 
  // flush the span list if we can't be sure we have enough spans left for
  // the next scan
-    if (Integer(span_p) > Integer(max_span_p)) then
+    if (PtrUInt(span_p) > PtrUInt(max_span_p)) then
     begin
       D_DrawSurfaces;
 
@@ -779,10 +779,10 @@ begin
 
 //			for (s = &surfaces[1] ; s<surface_p ; s++) do
       s := @PSurf_tArray(surfaces)^[1];
-      while (Integer(s) < Integer(surface_p)) do
+      while (PtrUInt(s) < PtrUInt(surface_p)) do
       begin
         s^.spans := nil;
-        Inc(Integer(s), SizeOf(surf_t));
+        Inc(s, 1);
       end;
       span_p := basespan_p;
     end;
@@ -790,7 +790,7 @@ begin
     if (removeedges[iv] <> nil) then
       R_RemoveEdges(removeedges[iv]);
 
-    if (Integer(edge_head.next) <> Integer(@edge_tail)) then
+    if (PtrUInt(edge_head.next) <> PtrUInt(@edge_tail)) then
       R_StepActiveU(edge_head.next);
   end;
 
@@ -871,7 +871,7 @@ begin
   span := surf^.spans;
   while (span <> nil) do
   begin
-    pdest := PByte(Integer(d_viewbuffer) + r_screenwidth * span^.v);
+    pdest := PByte(PtrUInt(d_viewbuffer) + r_screenwidth * span^.v);
     u := span^.u;
     u2 := span^.u + span^.count - 1;
     while (u <= u2) do
@@ -1165,11 +1165,11 @@ var
 begin
   s := @PSurf_tArray(surfaces)^[1];
 //	for (s = &surfaces[1] ; s<surface_p ; s++)
-  while (Integer(s) < Integer(surface_p)) do
+  while (PtrUInt(s) < PtrUInt(surface_p)) do
   begin
     if (s^.spans = nil) then
     begin
-      Inc(Integer(s), SizeOf(surf_t));
+      Inc(s, 1);
       continue;
     end;
     d_zistepu := s^.d_zistepu;
@@ -1178,9 +1178,11 @@ begin
 
   // make a stable color for each surface by taking the low
   // bits of the msurface pointer
-    D_FlatFillSurface(s, Integer(s^.msurf) and $FF);
+    {$PUSH}{$WARNINGS OFF}
+    D_FlatFillSurface(s, Integer(PtrUInt(s^.msurf) and $FF));
+    {$POP}
     D_DrawZSpans(s^.spans);
-    Inc(Integer(s), SizeOf(surf_t));
+    Inc(s, 1);
   end;
 end;
 
@@ -1205,11 +1207,11 @@ begin
   if (sw_drawflat^.value = 0.0) then
   begin
     s := @PSurf_tArray(surfaces)^[1];
-    while (Integer(s) < Integer(surface_p)) do
+    while (PtrUInt(s) < PtrUInt(surface_p)) do
     begin
       if (s^.spans = nil) then
       begin
-        Inc(Integer(s), SizeOf(surf_t));
+        Inc(s, 1);
         continue;
       end;
       r_drawnpolycount := r_drawnpolycount + 1;
@@ -1225,7 +1227,7 @@ begin
           else
             if (s^.flags and SURF_DRAWTURB) <> 0 then
               D_TurbulentSurf(s);
-      Inc(Integer(s), SizeOf(surf_t));
+      Inc(s, 1);
     end;
   end
   else

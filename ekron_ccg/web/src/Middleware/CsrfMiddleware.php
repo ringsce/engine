@@ -38,12 +38,15 @@ class CsrfMiddleware {
     
     public function generate(int $userId): string {
         $token = bin2hex(random_bytes(32));
-        $expiresAt = date('Y-m-d H:i:s', strtotime('+2 hours'));
-        
+
+        // expires_at is computed by MySQL's own NOW(), not PHP's
+        // date()/strtotime() - see the identical fix in AuthController for
+        // why (PHP and MySQL can disagree on timezone).
         $stmt = $this->db->prepare(
-            "INSERT INTO csrf_tokens (user_id, token, expires_at) VALUES (?, ?, ?)"
+            "INSERT INTO csrf_tokens (user_id, token, expires_at)
+             VALUES (?, ?, DATE_ADD(NOW(), INTERVAL 2 HOUR))"
         );
-        $stmt->execute([$userId, $token, $expiresAt]);
+        $stmt->execute([$userId, $token]);
         
         // Cleanup old tokens
         $stmt = $this->db->prepare(

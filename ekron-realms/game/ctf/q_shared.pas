@@ -57,7 +57,7 @@ uses
   {$ENDIF};
 
 const
-  {$IFDEF WIN32}
+  {$IFDEF MSWINDOWS}
     {$DEFINE id386}
   {$ELSE}
     id386 = 0;

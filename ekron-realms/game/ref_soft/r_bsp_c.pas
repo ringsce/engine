@@ -273,7 +273,7 @@ begin
   // generate the clipped vertex
       frac := lastdist / (lastdist - dist);
 //			ptvert = &pbverts[numbverts++];
-      ptvert := mvertex_p(Integer(pbverts) + (numbverts * SizeOf(mvertex_t)));
+      ptvert := mvertex_p(PtrUInt(pbverts) + (numbverts * SizeOf(mvertex_t)));
       Inc(numbverts, 1);
 			ptvert^.position[0] := plastvert^.position[0] +
 					                   frac * (pvert^.position[0] -
@@ -294,14 +294,14 @@ begin
 				Exit;
 			end;
 
-			ptedge := bedge_p(Integer(pbedges)+(numbedges*SizeOf(bedge_t)));
+			ptedge := bedge_p(PtrUInt(pbedges)+(numbedges*SizeOf(bedge_t)));
 			ptedge^.pnext := psideedges[lastside];
 			psideedges[lastside] := ptedge;
 			ptedge^.v[0] := plastvert;
 			ptedge^.v[1] := ptvert;
 			Inc(numbedges);
 
-			ptedge := bedge_p(Integer(pbedges)+(numbedges*SizeOf(bedge_t)));
+			ptedge := bedge_p(PtrUInt(pbedges)+(numbedges*SizeOf(bedge_t)));
 			ptedge^.pnext := psideedges[side];
 			psideedges[side] := ptedge;
 			ptedge^.v[0] := ptvert;
@@ -339,14 +339,14 @@ begin
       Exit;
     end;
 
-    ptedge := bedge_p(Integer(pbedges) + (numbedges * SizeOf(bedge_t)));
+    ptedge := bedge_p(PtrUInt(pbedges) + (numbedges * SizeOf(bedge_t)));
     ptedge^.pnext := psideedges[0];
     psideedges[0] := ptedge;
     ptedge^.v[0] := pfrontexit;
     ptedge^.v[1] := pfrontenter;
     Inc(numbedges);
 
-    ptedge := bedge_p(Integer(pbedges) + (numbedges * SizeOf(bedge_t)));
+    ptedge := bedge_p(PtrUInt(pbedges) + (numbedges * SizeOf(bedge_t)));
     ptedge^.pnext := psideedges[1];
     psideedges[1] := ptedge;
     ptedge^.v[0] := pfrontenter;
@@ -373,7 +373,7 @@ begin
             if (r_newrefdef.areabits <> nil) then
             begin
               area := mleaf_p(pn)^.area;
-              if ((PByte(Integer(r_newrefdef.areabits) + (area shr 3))^ and (1 shl (area and 7))) = 0) then
+              if ((PByte(PtrUInt(r_newrefdef.areabits) + (area shr 3))^ and (1 shl (area and 7))) = 0) then
                 continue; // not visible
             end;
             r_currentbkey := mleaf_p(pn)^.key;
@@ -429,7 +429,7 @@ begin
       (((psurf^.flags and SURF_PLANEBACK) <> 0) and (dot > BACKFACE_EPSILON)) then
     begin
       //psurf := msurface_p(Integer(psurf)+SizeOf(msurface_t));
-      Inc(Integer(psurf), SizeOf(msurface_t));
+      Inc(psurf, 1);
       continue;
     end;
  // FIXME: use bounding-box-based frustum clipping info?
@@ -470,7 +470,7 @@ begin
     else
       R_RenderBmodelFace(pbedge, psurf);
 
-    Inc(Integer(psurf), SizeOf(msurface_t));
+    Inc(psurf, 1);
   end;
 end;
 
@@ -511,7 +511,7 @@ begin
   // FIXME: use bounding-box-based frustum clipping info?
       R_RenderFace(psurf, clipflags);
     end;
-    Inc(Integer(psurf), SizeOf(msurface_t));
+    Inc(psurf, 1);
   end;
 end;
 
@@ -598,7 +598,7 @@ begin
       while (c <> 0) do
       begin
         (mark^)^.visframe := r_framecount;
-        Inc(Integer(mark), Sizeof(msurface_p));
+        Inc(mark, 1);
         Dec(c);
       end;
     end;
@@ -646,7 +646,7 @@ begin
           begin
             R_RenderFace(surf, clipflags);
           end;
-          Inc(Integer(surf), SizeOf(msurface_t));
+          Inc(surf, 1);
           Dec(c);
         end;
       end
@@ -660,7 +660,7 @@ begin
             begin
               R_RenderFace(surf, clipflags);
             end;
-            Inc(Integer(surf), SizeOf(msurface_t));
+            Inc(surf, 1);
             Dec(c);
           end;
         end;

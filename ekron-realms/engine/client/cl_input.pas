@@ -95,14 +95,20 @@ uses
   CVar,
   SysUtils,
   Cmd,
-  {$IFDEF WIN32}
+  {$IFDEF MSWINDOWS}
   sys_win,
   q_shwin,
   in_win,
   {$ELSE}
+  {$IFDEF DARWIN}
+  sys_mac,
+  q_shmac,
+  in_mac,
+  {$ELSE}
   sys_linux,
   q_shlinux,
   in_linux,
+  {$ENDIF}
   {$ENDIF}
   cl_main,
   Keys,
@@ -625,6 +631,7 @@ var
   cmd, oldcmd: usercmd_p;
   nullcmd: usercmd_t;
 begin
+  FillChar(buf, SizeOf(buf), 0);
   // build a command even if not connected
 
   // save this command off for prediction
@@ -697,7 +704,7 @@ begin
   MSG_WriteDeltaUsercmd(buf, oldcmd^, cmd^);
   // calculate a checksum over the move commands
   buf.data[checksumIndex] :=
-    COM_BlockSequenceCRCByte(Pointer(Cardinal(buf.data) + checksumIndex + 1),
+    COM_BlockSequenceCRCByte(Pointer(PtrUInt(buf.data) + checksumIndex + 1),
     buf.cursize - checksumIndex - 1,
     cls.netchan.outgoing_sequence);
   //

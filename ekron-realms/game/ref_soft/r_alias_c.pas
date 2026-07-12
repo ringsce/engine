@@ -58,7 +58,6 @@ unit r_alias_c;
 interface
 
 uses
-  windows,
   qfiles,
   q_shared,
   r_local,
@@ -397,7 +396,7 @@ begin
 //PGM
 
 	// put work vertexes on stack, cache aligned
-	pfinalverts := finalvert_arrp(((Integer(@finalverts[0]) + CACHE_SIZE - 1) and (not Cardinal(CACHE_SIZE - 1))));
+	pfinalverts := finalvert_arrp(((PtrUInt(@finalverts[0]) + CACHE_SIZE - 1) and (not PtrUInt(CACHE_SIZE - 1))));
 
 	aliasbatchedtransformdata.num_points := s_pmdl^.num_xyz;
 	aliasbatchedtransformdata.last_verts := @r_lastframe^.verts;
@@ -411,8 +410,8 @@ begin
 
 // clip and draw all triangles
 //
-	pstverts := Pointer(Cardinal(s_pmdl) + s_pmdl^.ofs_st);
-	ptri := Pointer(Cardinal(s_pmdl) + s_pmdl^.ofs_tris);
+	pstverts := Pointer(PtrUInt(s_pmdl) + s_pmdl^.ofs_st);
+	ptri := Pointer(PtrUInt(s_pmdl) + PtrUInt(s_pmdl^.ofs_tris));
 
 	if ((currententity^.flags and RF_WEAPONMODEL) <> 0) and (r_lefthand^.value = 1.0) then
   begin
@@ -424,7 +423,7 @@ begin
 
       if ((pfv[0]^.flags and pfv[1]^.flags and pfv[2].flags) <> 0) then
       begin
-        Inc(Integer(ptri), SizeOf(dtriangle_t));
+        Inc(ptri, 1);
         continue; // completely clipped
       end;
    // insert s/t coordinates
@@ -449,7 +448,7 @@ begin
       begin
         R_AliasClipTriangle(pfv[2], pfv[1], pfv[0]);
       end;
-      inc(Integer(ptri), SizeOf(dtriangle_t));
+      inc(ptri, 1);
     end;
   end
   else
@@ -462,7 +461,7 @@ begin
 
       if ((pfv[0]^.flags and pfv[1]^.flags and pfv[2]^.flags) <> 0) then
       begin
-        inc(Integer(ptri), SizeOf(dtriangle_t));
+        inc(ptri, 1);
         continue; // completely clipped
       end;
    // insert s/t coordinates
@@ -488,7 +487,7 @@ begin
     // partially clipped
         R_AliasClipTriangle(pfv[0], pfv[1], pfv[2]);
       end;
-      inc(Integer(ptri), SizeOf(dtriangle_t));
+      inc(ptri, 1);
     end;
   end;
 end;
@@ -966,9 +965,9 @@ begin
     begin
       R_AliasProjectAndClipTestFinalVert(fv);
     end;
-    inc(Integer(fv), SizeOf(finalvert_t));
-    inc(Integer(oldv), SizeOf(dtrivertx_t));
-    inc(Integer(newv), SizeOf(dtrivertx_t));
+    inc(fv, 1);
+    inc(oldv, 1);
+    inc(newv, 1);
   end;
 end;
 {$ENDIF}
@@ -1165,8 +1164,8 @@ begin
 		ri.Con_Printf(PRINT_ALL, 'R_AliasSetupFrames %s: no such thisframe %d', currentmodel^.name, thisframe);
 		thisframe := 0;
 	end;
-	r_thisframe := daliasframe_p(integer(pmdl) + pmdl^.ofs_frames + (thisframe * pmdl^.framesize));
-	r_lastframe := daliasframe_p(integer(pmdl) + pmdl^.ofs_frames + (lastframe * pmdl^.framesize));
+	r_thisframe := daliasframe_p(PtrUInt(pmdl) + pmdl^.ofs_frames + (thisframe * pmdl^.framesize));
+	r_lastframe := daliasframe_p(PtrUInt(pmdl) + pmdl^.ofs_frames + (lastframe * pmdl^.framesize));
 end;
 
 (*

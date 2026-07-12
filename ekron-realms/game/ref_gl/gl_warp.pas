@@ -48,7 +48,7 @@ uses
   gl_model_h;
 
 procedure GL_SubdivideSurface(fa: msurface_p);
-procedure R_SetSky(name: PChar; rotate: Single; axis: vec3_p); cdecl
+procedure R_SetSky(name: PChar; rotate: Single; axis: vec3_p); cdecl;
 procedure R_DrawSkyBox;
 procedure R_ClearSkyBox;
 procedure R_AddSkySurface(fa: msurface_p);
@@ -67,12 +67,11 @@ implementation
 uses
   DelphiTypes,
   CPas,
-  q_shwin,
   Ref,
   gl_local_add,
   gl_local,
-  OpenGL,
-  qgl_win,
+  GL,
+  GLext,
   gl_model,
   gl_rmain,
   gl_image;
@@ -139,7 +138,7 @@ label
   continue_;
 begin
   if (numverts > 60) then
-    ri.Sys_Error(ERR_DROP, 'numverts = %i', [numverts]);
+    RI_Error(ERR_DROP, 'numverts = %i', [numverts]);
 
   BoundPoly(numverts, verts, mins, maxs);
 
@@ -311,7 +310,7 @@ begin
   begin
     p := bp;
 
-    qglBegin(GL_TRIANGLE_FAN);
+    glBegin(GL_TRIANGLE_FAN);
     v := @p.verts[0];
     for i:= 0 to p.numverts - 1 do
     begin
@@ -332,11 +331,11 @@ begin
 {$endif}
       t := t *(1.0/64);
 
-      qglTexCoord2f (s, t);
-      qglVertex3fv (@v[0]);
-      v := PSingleArray(Cardinal(v) + VERTEXSIZE * SizeOf(Single));
+      glTexCoord2f (s, t);
+      glVertex3fv (@v[0]);
+      v := PSingleArray(PtrUInt(v) + PtrUInt(VERTEXSIZE * SizeOf(Single)));
     end;
-    qglEnd();
+    glEnd();
     bp := bp.next;
   end;
 end;
@@ -404,7 +403,7 @@ glBegin (GL_POLYGON);
 for (i=0 ; i<nump ; i++, vecs+=3)
 {
  VectorAdd(vecs, r_origin, v);
- qglVertex3fv (v);
+ glVertex3fv (v);
 }
 glEnd();
 return;
@@ -500,7 +499,7 @@ label
   continue_;
 begin
   if (nump > MAX_CLIP_VERTS - 2) then
-    ri.Sys_Error(ERR_DROP, 'ClipSkyPolygon: MAX_CLIP_VERTS', []);
+    ri.Sys_Error(ERR_DROP, 'ClipSkyPolygon: MAX_CLIP_VERTS');
   if (stage = 6) then
   begin
     // fully clipped, so draw it
@@ -545,7 +544,7 @@ begin
   // clip it
   sides[i] := sides[0];
   dists[i] := dists[0];
-  VectorCopy(vecs^, vec3_p(Pointer(Cardinal(vecs)+i*3*sizeof(Single)))^);
+  VectorCopy(vecs^, vec3_p(Pointer(PtrUInt(vecs)+i*3*sizeof(Single)))^);
 
 
   newc[1] := 0;
@@ -673,8 +672,8 @@ begin
       t := sky_max;
 
   t := 1.0 - t;
-  qglTexCoord2f(s, t);
-  qglVertex3fv(@v);
+  glTexCoord2f(s, t);
+  glVertex3fv(@v);
 end; //procedure
 
 {*
@@ -690,10 +689,10 @@ var
   i: integer;
 begin
 (*#if 0
-qglEnable (GL_BLEND);
+glEnable (GL_BLEND);
 GL_TexEnv( GL_MODULATE );
-qglColor4f (1,1,1,0.5);
-qglDisable (GL_DEPTH_TEST);
+glColor4f (1,1,1,0.5);
+glDisable (GL_DEPTH_TEST);
 #endif*)
 
   if (skyrotate <> 0) then
@@ -710,9 +709,9 @@ qglDisable (GL_DEPTH_TEST);
       Exit; // nothing visible
   end;
 
-  qglPushMatrix();
-  qglTranslatef(r_origin[0], r_origin[1], r_origin[2]);
-  qglRotatef(r_newrefdef.time * skyrotate, skyaxis[0], skyaxis[1], skyaxis[2]);
+  glPushMatrix();
+  glTranslatef(r_origin[0], r_origin[1], r_origin[2]);
+  glRotatef(r_newrefdef.time * skyrotate, skyaxis[0], skyaxis[1], skyaxis[2]);
 
   for i := 0 to 5 do
   begin
@@ -730,14 +729,14 @@ qglDisable (GL_DEPTH_TEST);
 
     GL_Bind(sky_images[skytexorder[i]].texnum);
 
-    qglBegin(GL_QUADS);
+    glBegin(GL_QUADS);
     MakeSkyVec(skymins[0][i], skymins[1][i], i);
     MakeSkyVec(skymins[0][i], skymaxs[1][i], i);
     MakeSkyVec(skymaxs[0][i], skymaxs[1][i], i);
     MakeSkyVec(skymaxs[0][i], skymins[1][i], i);
-    qglEnd();
+    glEnd();
   end; //for i
-  qglPopMatrix();
+  glPopMatrix();
 
 (*#if 0
 glDisable (GL_BLEND);
@@ -771,7 +770,7 @@ begin
     if (gl_skymip.value <> 0) or (skyrotate <> 0) then
       gl_picmip.value := gl_picmip.value + 1;
 
-    if Assigned(qglColorTableEXT) and (gl_ext_palettedtexture.value <> 0) then
+    if Assigned(glColorTableEXT) and (gl_ext_palettedtexture.value <> 0) then
       Com_sprintf(pathname, sizeof(pathname), 'env/%s%s.pcx', [skyname, suf[i]])
     else
       Com_sprintf(pathname, sizeof(pathname), 'env/%s%s.tga', [skyname, suf[i]]);

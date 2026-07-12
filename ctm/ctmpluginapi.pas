@@ -130,6 +130,18 @@ type
 type
   TBuiltinFn = function(const Args: array of TCTMValue): TCTMValue;
 
+{ ---- C-callable built-in signature (used for natively loaded plugins) ----
+  Functions exported by a .dll / .so / .dylib for use with the
+  dllopen/dllcall/soopen/socall built-ins must use this signature
+  and be declared with "cdecl" + "export".
+
+  "cdecl" routines cannot take "array of T" parameters (no hidden
+  high/length is passed), so arguments are passed as a plain
+  pointer + count instead — a real C ABI. }
+type
+  PCTMValue  = ^TCTMValue;
+  TBuiltinFnC = function(Args: PCTMValue; ArgCount: LongInt): TCTMValue; cdecl;
+
 implementation
 
 { ---- EThrownError ---- }

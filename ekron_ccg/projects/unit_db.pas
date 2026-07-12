@@ -33,6 +33,18 @@ type
     function LoginUser(const Email, PasswordPlain: string;
                        out User: TUserInfo;
                        out ErrMsg: string): TAuthResult;
+
+    { Logs in via a platform identity (Apple Game Center / Google Play
+      Games), creating a new account on first sign-in. Needs the
+      platform_provider/platform_id columns from projects/schema.sql (its
+      CREATE TABLE users already includes them for a fresh install; see
+      the migration block at the bottom of that file for an existing
+      database). email/password_hash/password_salt are nullable there too,
+      for platform-only accounts that never set a password. }
+    function LoginOrRegisterByPlatformId(const Provider, PlatformPlayerId,
+                       DisplayName: string;
+                       out User: TUserInfo;
+                       out ErrMsg: string): TAuthResult;
   end;
 
 { Helpers exported for testing / reuse }
@@ -458,6 +470,111 @@ begin
 
       User.Id    := Uid;
       User.Email := Email;
+      Result := arOk;
+    except
+      on E: Exception do
+      begin
+        FTrans.Rollback;
+        ErrMsg := 'Database error: ' + E.Message;
+        Result := arDbError;
+      end;
+    end;
+  finally
+    Q.Free;
+  end;
+end;
+
+{------------------------------------------------------------------}
+function TGameDB.LoginOrRegisterByPlatformId(const Provider, PlatformPlayerId,
+  DisplayName: string; out User: TUserInfo; out ErrMsg: string): TAuthResult;
+var
+  Q: TSQLQuery;
+  Uid, Attempt: Integer;
+  BaseUsername, CandidateUsername: string;
+begin
+  ClearUser(User);
+  ErrMsg := '';
+
+  if (Provider = '') or (PlatformPlayerId = '') then
+  begin
+    ErrMsg := 'Missing platform identity.';
+    Exit(arNotFound);
+  end;
+
+  Q := NewQuery;
+  try
+    try
+      // Existing account already linked to this platform identity?
+      Q.SQL.Text :=
+        'SELECT id, email, username FROM users ' +
+        'WHERE platform_provider = :pv AND platform_id = :pid';
+      Q.ParamByName('pv').AsString  := Provider;
+      Q.ParamByName('pid').AsString := PlatformPlayerId;
+      Q.Open;
+
+      if not Q.EOF then
+      begin
+        Uid           := Q.FieldByName('id').AsInteger;
+        User.Email    := Q.FieldByName('email').AsString;
+        User.Username := Q.FieldByName('username').AsString;
+        Q.Close;
+
+        Q.SQL.Text := 'UPDATE users SET last_login = NOW() WHERE id = :uid';
+        Q.ParamByName('uid').AsInteger := Uid;
+        Q.ExecSQL;
+        FTrans.Commit;
+
+        User.Id := Uid;
+        Result := arOk;
+        Exit;
+      end;
+      Q.Close;
+
+      // First sign-in via this platform identity: create a new account.
+      // Usernames are unique in this schema, so pick one from DisplayName
+      // and disambiguate with a numeric suffix on collision.
+      BaseUsername := Trim(DisplayName);
+      if BaseUsername = '' then
+        BaseUsername := Provider + '_player';
+
+      CandidateUsername := BaseUsername;
+      Attempt := 0;
+      repeat
+        Q.SQL.Text := 'SELECT id FROM users WHERE username = :un';
+        Q.ParamByName('un').AsString := CandidateUsername;
+        Q.Open;
+        if Q.EOF then
+        begin
+          Q.Close;
+          Break;
+        end;
+        Q.Close;
+        Inc(Attempt);
+        CandidateUsername := BaseUsername + IntToStr(Attempt);
+      until Attempt > 1000;
+
+      Q.SQL.Text :=
+        'INSERT INTO users (platform_provider, platform_id, username) ' +
+        'VALUES (:pv, :pid, :un)';
+      Q.ParamByName('pv').AsString  := Provider;
+      Q.ParamByName('pid').AsString := PlatformPlayerId;
+      Q.ParamByName('un').AsString  := CandidateUsername;
+      Q.ExecSQL;
+
+      Q.SQL.Text := 'SELECT LAST_INSERT_ID() AS id';
+      Q.Open;
+      Uid := Q.FieldByName('id').AsInteger;
+      Q.Close;
+
+      Q.SQL.Text := 'INSERT INTO player_profiles (user_id) VALUES (:uid)';
+      Q.ParamByName('uid').AsInteger := Uid;
+      Q.ExecSQL;
+
+      FTrans.Commit;
+
+      User.Id       := Uid;
+      User.Email    := '';
+      User.Username := CandidateUsername;
       Result := arOk;
     except
       on E: Exception do

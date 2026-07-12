@@ -379,7 +379,7 @@ begin
   side := Integer(ceilv0 > r_ceilv1);
 
   edge := edge_p_;
-  Inc(Integer(edge_p_), SizeOf(edge_p_^));
+  Inc(edge_p_, 1);
 
   edge^.owner := r_pedge;
 
@@ -391,7 +391,7 @@ begin
     v := ceilv0;
     v2 := r_ceilv1 - 1;
 
-    edge^.surfs[0] := (Integer(surface_p) - Integer(surfaces)) div sizeof(surf_t);
+    edge^.surfs[0] := (PtrUInt(surface_p) - PtrUInt(surfaces)) div sizeof(surf_t);
     edge^.surfs[1] := 0;
 
     u_step := ((r_u1 - u0) / (r_v1 - v0));
@@ -405,7 +405,7 @@ begin
     v := r_ceilv1;
 
     edge^.surfs[0] := 0;
-    edge^.surfs[1] := (Integer(surface_p) - Integer(surfaces)) div sizeof(surf_t);
+    edge^.surfs[1] := (PtrUInt(surface_p) - PtrUInt(surfaces)) div sizeof(surf_t);
 
     u_step := ((u0 - r_u1) / (v0 - r_v1));
     u := v;
@@ -562,11 +562,11 @@ procedure R_EmitCachedEdge;
 var
   pedge_t: edge_p;
 begin
-  pedge_t := edge_p(Integer(r_edges) + r_pedge^.cachededgeoffset);
+  pedge_t := edge_p(PtrUInt(r_edges) + r_pedge^.cachededgeoffset);
   if pedge_t^.surfs[0] = 0 then
-    pedge_t^.surfs[0] := (Integer(surface_p) - Integer(surfaces)) div sizeof(surf_t)
+    pedge_t^.surfs[0] := (PtrUInt(surface_p) - PtrUInt(surfaces)) div sizeof(surf_t)
   else
-    pedge_t^.surfs[1] := (Integer(surface_p) - Integer(surfaces)) div sizeof(surf_t);
+    pedge_t^.surfs[1] := (PtrUInt(surface_p) - PtrUInt(surfaces)) div sizeof(surf_t);
 
   if pedge_t^.nearzi > r_nearzi then // for mipmap finding
     r_nearzi := pedge_t^.nearzi;
@@ -608,13 +608,13 @@ begin
   end;
 
   // skip out if no more surfs
-  if Integer(surface_p) >= Integer(surf_max) then
+  if PtrUInt(surface_p) >= PtrUInt(surf_max) then
   begin
     Inc(r_outofsurfaces);
     Exit;
   end;
   // ditto if not enough edges left, or switch to auxedges if possible
-  if Integer(@PEdge_tArray(edge_p_)^[(fa^.numedges + 4)]) >= Integer(edge_max) then
+  if PtrUInt(@PEdge_tArray(edge_p_)^[(fa^.numedges + 4)]) >= PtrUInt(edge_max) then
   begin
     Inc(r_outofedges, fa^.numedges);
     Exit;
@@ -665,8 +665,8 @@ begin
         end
         else
         begin
-          if (Integer(edge_p_) - Integer(r_edges) > r_pedge^.cachededgeoffset) and
-            (edge_p(Integer(r_edges) + r_pedge^.cachededgeoffset)^.owner = r_pedge) then
+          if (PtrUInt(edge_p_) - PtrUInt(r_edges) > r_pedge^.cachededgeoffset) and
+            (edge_p(PtrUInt(r_edges) + r_pedge^.cachededgeoffset)^.owner = r_pedge) then
           begin
             R_EmitCachedEdge;
             r_lastvertvalid := false;
@@ -675,7 +675,7 @@ begin
         end;
       end;
       // assume it's cacheable
-      cacheoffset := Cardinal(edge_p_) - Cardinal(r_edges);
+      cacheoffset := PtrUInt(edge_p_) - PtrUInt(r_edges);
       r_leftclipped := false;
       r_rightclipped := false;
       R_ClipEdge(@mvertex_arrp(r_pcurrentvertbase)^[r_pedge^.v[0]],
@@ -707,8 +707,8 @@ begin
         begin
 	  // it's cached if the cached edge is valid and is owned
 	  // by this medge_t
-          if (Cardinal(edge_p_) - Cardinal(r_edges) > Cardinal(r_pedge^.cachededgeoffset)) and
-	           (edge_p(Integer(r_edges) + r_pedge^.cachededgeoffset)^.owner = r_pedge) then
+          if (PtrUInt(edge_p_) - PtrUInt(r_edges) > PtrUInt(r_pedge^.cachededgeoffset)) and
+	           (edge_p(PtrUInt(r_edges) + r_pedge^.cachededgeoffset)^.owner = r_pedge) then
           begin
             R_EmitCachedEdge;
             r_lastvertvalid := false;
@@ -717,7 +717,7 @@ begin
         end;
       end;
       // assume it's cacheable
-      cacheoffset := Cardinal(edge_p_) - Cardinal(r_edges);
+      cacheoffset := PtrUInt(edge_p_) - PtrUInt(r_edges);
       r_leftclipped := false;
       r_rightclipped := false;
       R_ClipEdge(@mvertex_arrp(r_pcurrentvertbase)^[r_pedge^.v[1]],
@@ -776,7 +776,7 @@ begin
   surface_p^.d_zistepu := p_normal[0] * xscaleinv * distinv;
   surface_p^.d_zistepv := -p_normal[1] * yscaleinv * distinv;
   surface_p^.d_ziorigin := p_normal[2] * distinv - xcenter * surface_p^.d_zistepu - ycenter * surface_p^.d_zistepv;
-  inc(Integer(surface_p), SizeOf(surf_t));
+  inc(surface_p, 1);
 end;
 
 (*
@@ -803,14 +803,14 @@ begin
   end;
 
   // skip out if no more surfs
-  if Cardinal(surface_p) >= Cardinal(surf_max) then
+  if PtrUInt(surface_p) >= PtrUInt(surf_max) then
   begin
     inc(r_outofsurfaces);
     Exit;
   end;
 
   // ditto if not enough edges left, or switch to auxedges if possible
-  if (Integer(edge_p_) + ((psurf^.numedges + 4) * sizeof(edge_t))) >= Integer(edge_max) then
+  if (PtrUInt(edge_p_) + ((psurf^.numedges + 4) * sizeof(edge_t))) >= PtrUInt(edge_max) then
   begin
     Inc(r_outofedges, psurf^.numedges);
     Exit;
@@ -901,7 +901,7 @@ begin
   surface_p^.d_zistepv := -p_normal[1] * yscaleinv * distinv;
   surface_p^.d_ziorigin := p_normal[2] * distinv - xcenter * surface_p^.d_zistepu - ycenter * surface_p^.d_zistepv;
 
-  Inc(Integer(surface_p), SizeOf(surf_t));
+  Inc(surface_p, 1);
 end;
 
 end.

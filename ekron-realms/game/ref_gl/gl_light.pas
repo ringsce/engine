@@ -41,7 +41,8 @@ interface
 uses
   DelphiTypes,
   SysUtils,
-  OpenGL,
+  GL,
+  GLext,
   q_shared,
   CPas,
   ref,
@@ -83,7 +84,6 @@ implementation
 
 uses
   QFiles,
-  qgl_win,
   gl_rmain;
 
 procedure R_RenderDlight(light: dlight_p);
@@ -105,21 +105,21 @@ begin
   exit;
         end;
 *)
-  qglBegin(GL_TRIANGLE_FAN);
-  qglColor3f(light^.color[0] * 0.2, light^.color[1] * 0.2, light^.color[2] * 0.2);
+  glBegin(GL_TRIANGLE_FAN);
+  glColor3f(light^.color[0] * 0.2, light^.color[1] * 0.2, light^.color[2] * 0.2);
   for i := 0 to 2 do
     v[i] := light^.origin[i] - vpn[i] * rad;
-  qglVertex3fv(@v);
-  qglColor3f(0, 0, 0);
+  glVertex3fv(@v);
+  glColor3f(0, 0, 0);
   for i := 16 downto 0 do
   begin
     a := i / 16 * M_PI * 2;
     for j := 0 to 2 do
       v[j] := light^.origin[j] + vright[j] * cos(a) * rad
         + vup[j] * sin(a) * rad;
-    qglVertex3fv(@v);
+    glVertex3fv(@v);
   end;
-  qglEnd;
+  glEnd;
 
 end;
 
@@ -132,11 +132,11 @@ begin
     exit;
   r_dlightframecount := r_framecount + 1; // because the count hasn't
                                           // advanced yet for this frame
-  qglDepthMask(False);
-  qglDisable(GL_TEXTURE_2D);
-  qglShadeModel(GL_SMOOTH);
-  qglEnable(GL_BLEND);
-  qglBlendFunc(GL_ONE, GL_ONE);
+  glDepthMask(GL_FALSE);
+  glDisable(GL_TEXTURE_2D);
+  glShadeModel(GL_SMOOTH);
+  glEnable(GL_BLEND);
+  glBlendFunc(GL_ONE, GL_ONE);
 
   l := r_newrefdef.dlights;
   for i := 0 to (r_newrefdef.num_dlights - 1) do
@@ -144,11 +144,11 @@ begin
     R_RenderDlight(l);
     inc(l);
   end;
-  qglColor3f(1, 1, 1);
-  qglDisable(GL_BLEND);
-  qglEnable(GL_TEXTURE_2D);
-  qglBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-  qglDepthMask(True);
+  glColor3f(1, 1, 1);
+  glDisable(GL_BLEND);
+  glEnable(GL_TEXTURE_2D);
+  glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+  glDepthMask(GL_TRUE);
 end;
 
 (*
@@ -188,7 +188,7 @@ begin
     exit;
   end;
 // mark the polygons
-  surf := Pointer(Cardinal(r_worldmodel.surfaces) + node^.firstsurface * sizeof(mSurface_t));
+  surf := Pointer(PtrUInt(r_worldmodel.surfaces) + node^.firstsurface * sizeof(mSurface_t));
   for i := 0 to node^.numsurfaces - 1 do
   begin
     if surf^.dlightframe <> r_dlightframecount then
@@ -302,7 +302,7 @@ begin
   VectorCopy(mid, lightspot);
   lightplane := plane;
 
-  surf := Pointer(Cardinal(r_worldmodel^.surfaces) + node^.firstsurface * sizeof(mSurface_t));
+  surf := Pointer(PtrUInt(r_worldmodel^.surfaces) + node^.firstsurface * sizeof(mSurface_t));
   for ii := 0 to node^.numsurfaces - 1 do
   begin
     if (surf^.flags and (SURF_DRAWTURB or SURF_DRAWSKY)) <> 0 then
@@ -493,7 +493,7 @@ begin
           pfBL[2] := pfBL[2] + (frad - fdist) * dl^.color[2];
         end;
         fsacc := fsacc + 16;
-        pfBL := Pointer(Cardinal(pfBL) + 3 * SizeOf(Single));
+        pfBL := Pointer(PtrUInt(pfBL) + 3 * SizeOf(Single));
       end;
       ftacc := ftacc + 16;
     end;

@@ -3,102 +3,193 @@
 #include <QTextBlock>
 #include <QScrollBar>
 #include <QAbstractTextDocumentLayout>
-#include <QDebug> // Can be removed once everything is stable
+#include <QDebug>
 
+// ─────────────────────────────────────────────────────────────────────────────
 LineNumberArea::LineNumberArea(QPlainTextEdit *editor, QWidget *parent)
     : QWidget(parent)
     , m_codeEditor(editor)
 {
     setAttribute(Qt::WA_OpaquePaintEvent);
     setAttribute(Qt::WA_StyledBackground);
-
-    // Connect to signals from the editor's scroll bar and document changes
-    // to trigger repaints of the line number area.
-    if (m_codeEditor && m_codeEditor->verticalScrollBar()) {
-        connect(m_codeEditor->verticalScrollBar(), &QScrollBar::valueChanged, this, QOverload<>::of(&QWidget::update));
-        connect(m_codeEditor->verticalScrollBar(), &QScrollBar::rangeChanged, this, QOverload<>::of(&QWidget::update));
-    }
-    if (m_codeEditor && m_codeEditor->document()) {
-        connect(m_codeEditor->document(), &QTextDocument::contentsChanged, this, QOverload<>::of(&QWidget::update));
-        connect(m_codeEditor, &QPlainTextEdit::blockCountChanged, this, QOverload<>::of(&QWidget::update));
-    }
+    setupConnections();
 }
 
-QSize LineNumberArea::sizeHint() const
+// ─────────────────────────────────────────────────────────────────────────────
+void LineNumberArea::setupConnections()
 {
+    if (m_codeEditor) {
+        if (m_codeEditor->verticalScrollBar())
+            disconnect(m_codeEditor->verticalScrollBar(), nullptr, this, nullptr);
+        if (m_codeEditor->document())
+            disconnect(m_codeEditor->document(), nullptr, this, nullptr);
+        disconnect(m_codeEditor, nullptr, this, nullptr);
+    }
+
     if (!m_codeEditor) {
-        return QSize(0, 0);
-    }
-
-    int digits = 1;
-    int maxBlock = m_codeEditor->blockCount();
-    if (maxBlock > 0) {
-        digits = QString::number(maxBlock).length();
-    }
-
-    if (digits < 2) digits = 2;
-
-    int width = 3 + fontMetrics().horizontalAdvance(QLatin1Char('9')) * digits;
-    width += 10; // Extra padding for better visual spacing
-
-    return QSize(width, 0);
-}
-
-void LineNumberArea::paintEvent(QPaintEvent *event)
-{
-    QPainter painter(this);
-    painter.fillRect(event->rect(), Qt::lightGray); // Background for line number area
-
-    if (!m_codeEditor || !m_codeEditor->document()) {
+        qWarning() << "LineNumberArea: No code editor set!";
         return;
     }
 
-    QFont font = m_codeEditor->font();
-    font.setPointSize(font.pointSize());
+    if (m_codeEditor->verticalScrollBar()) {
+        connect(m_codeEditor->verticalScrollBar(), &QScrollBar::valueChanged,
+                this, QOverload<>::of(&QWidget::update));
+        connect(m_codeEditor->verticalScrollBar(), &QScrollBar::rangeChanged,
+                this, QOverload<>::of(&QWidget::update));
+    }
+
+    if (m_codeEditor->document()) {
+        connect(m_codeEditor->document(), &QTextDocument::contentsChanged,
+                this, &LineNumberArea::onDocumentChanged);
+        connect(m_codeEditor, &QPlainTextEdit::blockCountChanged,
+                this, &LineNumberArea::onBlockCountChanged);
+        connect(m_codeEditor, &QPlainTextEdit::updateRequest,
+                this, &LineNumberArea::updateArea);
+        // Repaint gutter when cursor moves so current-line highlight updates
+        connect(m_codeEditor, &QPlainTextEdit::cursorPositionChanged,
+                this, QOverload<>::of(&QWidget::update));
+    }
+
+    updateWidth(m_codeEditor ? m_codeEditor->blockCount() : 0);
+    update();
+    updateGeometry();
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+void LineNumberArea::setCodeEditor(QPlainTextEdit *editor)
+{
+    if (m_codeEditor == editor) return;
+    m_codeEditor = editor;
+    setupConnections();
+    qDebug() << "LineNumberArea: Editor set, block count:"
+             << (m_codeEditor ? m_codeEditor->blockCount() : 0);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+void LineNumberArea::updateWidth(int blockCount)
+{
+    if (!m_codeEditor) return;
+
+    const int bc      = blockCount > 0 ? blockCount : m_codeEditor->blockCount();
+    int       digits  = qMax(2, QString::number(qMax(1, bc)).length());
+    const int charW   = fontMetrics().horizontalAdvance(QLatin1Char('9'));
+    const int newW    = 3 + charW * digits + 10;
+
+    // setViewportMargins is protected on QPlainTextEdit.
+    // If the editor is a CodeEditor we can call it directly via the using-declaration.
+    // Otherwise fall back to doing nothing (margins stay at whatever they were).
+    if (auto *ce = qobject_cast<CodeEditor *>(m_codeEditor)) {
+        ce->setViewportMargins(newW, 0, 0, 0);
+    }
+
+    if (newW != width()) {
+        resize(newW, height());
+        updateGeometry();
+    }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+void LineNumberArea::onDocumentChanged()
+{
+    updateWidth(m_codeEditor ? m_codeEditor->blockCount() : 0);
+    update();
+    updateGeometry();
+}
+
+void LineNumberArea::onBlockCountChanged(int newBlockCount)
+{
+    updateWidth(newBlockCount);
+    update();
+    updateGeometry();
+}
+
+void LineNumberArea::updateArea(const QRect &rect, int dy)
+{
+    if (dy)
+        scroll(0, dy);
+    else
+        update(0, rect.y(), width(), rect.height());
+
+    if (m_codeEditor && rect.contains(m_codeEditor->viewport()->rect()))
+        updateWidth(m_codeEditor->blockCount());
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+QSize LineNumberArea::sizeHint() const
+{
+    if (!m_codeEditor) return { 0, 0 };
+
+    int digits = qMax(2, QString::number(qMax(1, m_codeEditor->blockCount())).length());
+    int w      = 3 + fontMetrics().horizontalAdvance(QLatin1Char('9')) * digits + 10;
+    return { w, 0 };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+void LineNumberArea::paintEvent(QPaintEvent *event)
+{
+    if (!m_codeEditor || !m_codeEditor->document()) {
+        QPainter painter(this);
+        painter.fillRect(event->rect(), m_bg);
+        return;
+    }
+
+    QPainter painter(this);
+    painter.fillRect(event->rect(), m_bg);
+
+    // Right border divider
+    painter.setPen(QPen(m_fg.darker(130), 1));
+    painter.drawLine(width() - 1, event->rect().top(),
+                     width() - 1, event->rect().bottom());
+
+    QFont  font = m_codeEditor->font();
     painter.setFont(font);
-    painter.setPen(Qt::darkGray);
 
-    // Get the current vertical scroll offset using the public QScrollBar::value()
-    int scrollOffset = m_codeEditor->verticalScrollBar()->value(); // <--- CORRECTED LINE
+    // Current cursor block number for highlight
+    const int cursorBlock = m_codeEditor->textCursor().blockNumber();
 
-    // Iterate through blocks starting from the first one in the document
-    QTextBlock block = m_codeEditor->document()->firstBlock();
-    int blockNumber = 0; // 0-indexed block number
+    // Scroll offset: use the public document-layout approach so we never
+    // need firstVisibleBlock() or contentOffset() (both protected).
+    const qreal scrollY   = m_codeEditor->verticalScrollBar()->value();
+    const qreal docMargin = m_codeEditor->document()->documentMargin();
+    const qreal offsetY   = -scrollY + docMargin;
 
-    // Loop through blocks as long as they are valid
+    QTextBlock block      = m_codeEditor->document()->firstBlock();
+    int        blockNum   = 0;
+
     while (block.isValid()) {
-        // Get the block's bounding rectangle relative to the *document*
-        QRectF blockRectInDocument = m_codeEditor->document()->documentLayout()->blockBoundingRect(block);
+        const QRectF br   = m_codeEditor->document()
+                            ->documentLayout()->blockBoundingRect(block);
+        const int lineTop = qRound(br.top() + offsetY);
+        const int lineH   = qRound(br.height());
 
-        // Calculate the block's top Y coordinate in the *viewport*
-        // by subtracting the scrollOffset (document_y - scroll_y = viewport_y).
-        int lineTopInViewport = qRound(blockRectInDocument.top() - scrollOffset); // <--- CORRECTED LINE
-        int lineHeight = qRound(blockRectInDocument.height());
+        if (lineTop + lineH < event->rect().top()) {
+            block = block.next();
+            ++blockNum;
+            continue;
+        }
+        if (lineTop > event->rect().bottom()) break;
 
-        // Check if this line is visible within the current paint event's rectangle
-        if (lineTopInViewport + lineHeight >= event->rect().top() && lineTopInViewport <= event->rect().bottom()) {
-            QString number = QString::number(blockNumber + 1); // 1-indexed line number
-
-            int textHeight = painter.fontMetrics().height();
-            // Calculate Y position to center text vertically within the line's bounding box
-            int textY = lineTopInViewport + (lineHeight - textHeight) / 2 + painter.fontMetrics().ascent();
-
-            painter.drawText(0, textY - painter.fontMetrics().ascent(), // Draw from top of text bounds
-                             width() - 5, // Leave a little padding from the right edge
-                             textHeight,
-                             Qt::AlignRight | Qt::AlignVCenter,
-                             number);
+        // Current-line gutter highlight
+        if (blockNum == cursorBlock) {
+            painter.fillRect(0, lineTop, width() - 1, lineH,
+                             m_bg.lightness() < 128
+                             ? m_bg.lighter(130)
+                             : m_bg.darker(108));
+            painter.setPen(m_currentFg);
+        } else {
+            painter.setPen(m_fg);
         }
 
-        // Optimization: If the current block's top (in viewport coordinates) is already past
-        // the paint event's bottom, and we've processed at least one block, we can stop.
-        // This is important because block.next() could jump far, and we don't need to process
-        // blocks completely outside the paint area.
-        if (lineTopInViewport > event->rect().bottom() && blockNumber > 0) {
-            break;
-        }
+        const QFontMetrics fm(font);
+        const int textH = fm.height();
+        const int textY = lineTop + (lineH - textH) / 2 + fm.ascent();
+
+        painter.drawText(0, textY - fm.ascent(),
+                         width() - 5, textH,
+                         Qt::AlignRight | Qt::AlignVCenter,
+                         QString::number(blockNum + 1));
 
         block = block.next();
-        blockNumber++;
+        ++blockNum;
     }
 }

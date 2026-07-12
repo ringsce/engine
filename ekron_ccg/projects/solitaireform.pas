@@ -28,6 +28,8 @@ type
     procedure FormCreate(Sender: TObject);
     procedure FormDestroy(Sender: TObject);
     procedure FormPaint(Sender: TObject);
+  public
+    constructor Create(TheOwner: TComponent); override;
   private
     FEngine: TCardGameEngine;
     FStockPile: TCardPile;
@@ -103,6 +105,15 @@ const
 
 { TfrmSolitaire }
 
+constructor TfrmSolitaire.Create(TheOwner: TComponent);
+begin
+  // This form has no .lfm resource, so the resource-loading inherited
+  // Create would fail under RequireDerivedFormResource - CreateNew skips
+  // that and also means OnCreate is never wired, so call FormCreate directly.
+  CreateNew(TheOwner);
+  FormCreate(Self);
+end;
+
 procedure TfrmSolitaire.FormCreate(Sender: TObject);
 begin
   if Sender = nil then ;
@@ -115,6 +126,7 @@ begin
   DoubleBuffered := True;
   OnPaint := @FormPaint;
   OnMouseDown := @MouseDownHandler;
+  OnDestroy := @FormDestroy;
 
   btnNewGame := TButton.Create(Self);
   btnNewGame.Parent := Self;

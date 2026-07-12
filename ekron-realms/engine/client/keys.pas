@@ -52,7 +52,7 @@ unit keys;
 interface
 
 uses
-  {$IFDEF WIN32}
+  {$IFDEF MSWINDOWS}
   Windows,
   {$ENDIF}
   Client,
@@ -1000,6 +1000,7 @@ begin
       exit;
     end;
 
+    {$PUSH}{$WARNINGS OFF}
     case cls.key_dest of
       Client.key_message: Key_Message(key);
       Client.key_menu: M_Keydown(key);
@@ -1008,6 +1009,7 @@ begin
     else
       Com_Error(ERR_FATAL, 'Bad cls.key_dest', []);
     end;
+    {$POP}
     exit;
   end;
 
@@ -1082,6 +1084,7 @@ begin
 
   if shift_down then
     key := keyshift[key];
+  {$PUSH}{$WARNINGS OFF}
   case cls.key_dest of
     Client.key_message: Key_Message(key);
     Client.key_menu: M_Keydown(key);
@@ -1090,6 +1093,7 @@ begin
   else
     Com_Error(ERR_FATAL, 'Bad cls.key_dest', []);
   end;
+  {$POP}
 end;                                    {Key_Event}
 
 {

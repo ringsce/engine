@@ -63,20 +63,24 @@ implementation
 uses
   Common,
   qfiles,
-  {$IFDEF WIN32}
+  {$IFDEF MSWINDOWS}
   vid_dll,
-  cd_win,
   q_shwin,
   {$ELSE}
+  {$IFDEF DARWIN}
+  vid_macos,
+  q_shmac,
+  {$ELSE}
   vid_so,
-  cd_sdl,
   q_shlinux,
+  {$ENDIF}
   {$ENDIF}
   cl_main,
   snd_dma,
   Client,
   cl_scrn,
   CPas,
+  vid_h,
   CVar;
 
 {
@@ -138,7 +142,7 @@ begin
   if (palette <> nil) then
   begin
     palette^ := Z_Malloc(768);
-    Move(palette^, PChar(Integer(pcx) + len - 768)^, 768);
+    Move(palette^, PChar(PtrUInt(pcx) + len - 768)^, 768);
   end;
 
   if (width <> nil) then
@@ -176,7 +180,7 @@ begin
     Inc(pix, pcx^.xmax + 1);
   end;
 
-  if (Integer(raw) - Integer(pcx) > len) then
+  if (PtrUInt(raw) - PtrUInt(pcx) > PtrUInt(len)) then
   begin
     Com_Printf('PCX file %s was malformed', [filename]);
     Z_Free(pic^);
@@ -318,11 +322,11 @@ begin
 
     // build the nodes
     numhnodes := 256;
-    nodebase := Pointer(Cardinal(cin.hnodes1) + ((prev * 256 * 2) * SizeOf(Integer)));
+    nodebase := Pointer(PtrUInt(cin.hnodes1) + ((prev * 256 * 2) * SizeOf(Integer)));
 
     while (numhnodes <> 511) do
     begin
-      node := Pointer(Cardinal(nodebase) + (((numhnodes - 256) * 2) * SizeOf(Integer)));
+      node := Pointer(PtrUInt(nodebase) + (((numhnodes - 256) * 2) * SizeOf(Integer)));
 
       // pick two lowest counts
       node[0] := SmallestNode1(numhnodes);
@@ -361,13 +365,13 @@ begin
 
   // get decompressed count
   count := _in.data[0] + (_in.data[1] shl 8) + (_in.data[2] shl 16) + (_in.data[3] shl 24);
-  input := Pointer(Cardinal(_in.data) + 4);
+  input := Pointer(PtrUInt(_in.data) + 4);
   _out.data := Z_Malloc(count);
   out_p := PByte(_out.data);
 
   // read bits
 
-  hnodesbase := PInteger(Cardinal(cin.hnodes1) - SizeOf(Integer) * (256 * 2)); // nodes 0-255 aren't stored
+  hnodesbase := PInteger(PtrUInt(cin.hnodes1) - SizeOf(Integer) * (256 * 2)); // nodes 0-255 aren't stored
 
   hnodes := PIntegerArray(hnodesbase);
   nodenum := cin.numhnodes1[0];
@@ -378,7 +382,7 @@ begin
     //-----------
     if (nodenum < 256) then
     begin
-      hnodes := Pointer(Cardinal(hnodesbase) + SizeOf(PInteger) * (nodenum shl 9));
+      hnodes := Pointer(PtrUInt(hnodesbase) + SizeOf(PInteger) * (nodenum shl 9));
       out_p^ := Byte(nodenum);
       Inc(out_p);
       Dec(Count);
@@ -391,7 +395,7 @@ begin
     //-----------
     if (nodenum < 256) then
     begin
-      hnodes := Pointer(Cardinal(hnodesbase) + SizeOf(PInteger) * (nodenum shl 9));
+      hnodes := Pointer(PtrUInt(hnodesbase) + SizeOf(PInteger) * (nodenum shl 9));
       out_p^ := Byte(nodenum);
       Inc(out_p);
       Dec(Count);
@@ -404,7 +408,7 @@ begin
     //-----------
     if (nodenum < 256) then
     begin
-      hnodes := Pointer(cardinal(hnodesbase) + SizeOf(PInteger) * (nodenum shl 9));
+      hnodes := Pointer(PtrUInt(hnodesbase) + SizeOf(PInteger) * PtrUInt(nodenum shl 9));
       out_p^ := Byte(nodenum);
       Inc(out_p);
       Dec(Count);
@@ -417,7 +421,7 @@ begin
     //-----------
     if (nodenum < 256) then
     begin
-      hnodes := Pointer(Cardinal(hnodesbase) + SizeOf(PInteger) * (nodenum shl 9));
+      hnodes := Pointer(PtrUInt(hnodesbase) + SizeOf(PInteger) * (nodenum shl 9));
       out_p^ := Byte(nodenum);
       Inc(out_p);
       Dec(Count);
@@ -430,7 +434,7 @@ begin
     //-----------
     if (nodenum < 256) then
     begin
-      hnodes := Pointer(Cardinal(hnodesbase) + SizeOf(PInteger) * (nodenum shl 9));
+      hnodes := Pointer(PtrUInt(hnodesbase) + SizeOf(PInteger) * (nodenum shl 9));
       out_p^ := Byte(nodenum);
       Inc(out_p);
       Dec(Count);
@@ -443,7 +447,7 @@ begin
     //-----------
     if (nodenum < 256) then
     begin
-      hnodes := Pointer(Cardinal(hnodesbase) + SizeOf(PInteger) * (nodenum shl 9));
+      hnodes := Pointer(PtrUInt(hnodesbase) + SizeOf(PInteger) * (nodenum shl 9));
       out_p^ := Byte(nodenum);
       Inc(out_p);
       Dec(Count);
@@ -456,7 +460,7 @@ begin
     //-----------
     if (nodenum < 256) then
     begin
-      hnodes := Pointer(Cardinal(hnodesbase) + SizeOf(PInteger) * (nodenum shl 9));
+      hnodes := Pointer(PtrUInt(hnodesbase) + SizeOf(PInteger) * (nodenum shl 9));
       out_p^ := Byte(nodenum);
       Inc(out_p);
       Dec(Count);
@@ -469,7 +473,7 @@ begin
     //-----------
     if (nodenum < 256) then
     begin
-      hnodes := Pointer(Cardinal(hnodesbase) + SizeOf(PInteger) * (nodenum shl 9));
+      hnodes := Pointer(PtrUInt(hnodesbase) + SizeOf(PInteger) * (nodenum shl 9));
       out_p^ := Byte(nodenum);
       Inc(out_p);
       Dec(Count);
@@ -481,12 +485,12 @@ begin
     inbyte := inbyte shr 1;
   end;
 
-  if (Cardinal(input) - Cardinal(_in.data) <> _in.count) and
-    (Cardinal(input) - Cardinal(_in.data) <> _in.count + 1) then
+  if (PtrUInt(input) - PtrUInt(_in.data) <> _in.count) and
+    (PtrUInt(input) - PtrUInt(_in.data) <> _in.count + 1) then
   begin
-    Com_Printf('Decompression overread by %d', [(Cardinal(input) - cardinal(_in.data)) - _in.count]);
+    Com_Printf('Decompression overread by %d', [Integer(PtrUInt(input) - PtrUInt(_in.data)) - _in.count]);
   end;
-  _out.count := Cardinal(out_p) - Cardinal(_out.data);
+  _out.count := PtrUInt(out_p) - PtrUInt(_out.data);
 
   Result := _out;
 end;
@@ -670,10 +674,6 @@ var
   dot: Pchar;
   old_khz: integer;
 begin
-
-  // make sure CD isn't playing music
-  CDAudio_Stop();
-
   cl.cinematicframe := 0;
   dot := strstr(arg, '.');
   if (dot <> nil) and (strcmp(dot, '.pcx') = 0) then

@@ -144,6 +144,19 @@ BXPRJ_WIN_PROTON   = -O3 $(UNIT_PATH) -FU$(BUILD_DIR) \
 	-XP$(WIN_CROSS_PREFIX) \
 	-o$(DIST_DIR)/$(BXPRJ_BIN)-windows-proton.exe
 
+# ============================================================
+# kaytehost — kayte built-ins exported as a shared library.
+# FPC writes exactly the name passed to -o, so the platform
+# extension (.so / .dylib / .dll) is given explicitly here.
+# ============================================================
+KAYTEHOST_MAIN = kaytehost.lpr
+
+KAYTEHOST_LINUX_AMD64 = $(BASE) -Tlinux  -Px86_64  -o$(DIST_DIR)/libkaytehost-linux-amd64.so
+KAYTEHOST_LINUX_ARM64 = $(BASE) -Tlinux  -Paarch64 -XPaarch64-linux-gnu- -o$(DIST_DIR)/libkaytehost-linux-arm64.so
+KAYTEHOST_MACOS_AMD64 = $(BASE) -Tdarwin -Px86_64  -o$(DIST_DIR)/libkaytehost-macos-amd64.dylib
+KAYTEHOST_MACOS_ARM64 = $(BASE) -Tdarwin -Paarch64 -o$(DIST_DIR)/libkaytehost-macos-arm64.dylib
+KAYTEHOST_WIN_AMD64   = $(BASE) -Twin64 -Px86_64 -CX -XX -XP$(WIN_CROSS_PREFIX) -o$(DIST_DIR)/kaytehost-windows-amd64.dll
+
 UNAME_S := $(shell uname -s 2>/dev/null || echo Unknown)
 UNAME_M := $(shell uname -m 2>/dev/null || echo Unknown)
 NATIVE_FLAGS = $(BASE) -o$(PROJECT)
@@ -163,6 +176,7 @@ DIST_BINS_WIN = $(PROJECT)-windows-amd64.exe \
         windows-amd64 windows-arm64 windows-proton all-platforms-win \
         dist editor editor-all                                      \
         buildxprj buildxprj-all                                     \
+        kaytehost kaytehost-all                                      \
         clean clean-all info
 
 all: native
@@ -293,6 +307,32 @@ buildxprj-all: $(BUILD_DIR) $(DIST_DIR)
 	@echo ""
 	@ls -lh $(DIST_DIR)/$(BXPRJ_BIN)-* 2>/dev/null
 
+# ============================================================
+# kaytehost — standalone targets
+# ============================================================
+kaytehost: $(BUILD_DIR)
+	@echo ">>> kaytehost (native shared library, $(UNAME_S)/$(UNAME_M)) ..."
+ifeq ($(UNAME_S),Darwin)
+	$(FPC) $(BASE) -olibkaytehost.dylib $(KAYTEHOST_MAIN)
+	@echo ">>> Done: ./libkaytehost.dylib"
+else
+	$(FPC) $(BASE) -olibkaytehost.so $(KAYTEHOST_MAIN)
+	@echo ">>> Done: ./libkaytehost.so"
+endif
+
+kaytehost-all: $(BUILD_DIR) $(DIST_DIR)
+	@echo ">>> kaytehost — Linux amd64 ..."
+	$(FPC) $(KAYTEHOST_LINUX_AMD64) $(KAYTEHOST_MAIN)
+	@echo ">>> kaytehost — Linux arm64 ..."
+	$(FPC) $(KAYTEHOST_LINUX_ARM64) $(KAYTEHOST_MAIN)
+	@echo ">>> kaytehost — macOS amd64 ..."
+	$(FPC) $(KAYTEHOST_MACOS_AMD64) $(KAYTEHOST_MAIN)
+	@echo ">>> kaytehost — macOS arm64 ..."
+	$(FPC) $(KAYTEHOST_MACOS_ARM64) $(KAYTEHOST_MAIN)
+	@echo ">>> kaytehost — Windows amd64 ..."
+	$(FPC) $(KAYTEHOST_WIN_AMD64) $(KAYTEHOST_MAIN)
+	@ls -lh $(DIST_DIR)/kaytehost-* 2>/dev/null
+
 # All Linux + macOS + Windows
 all-platforms-win: linux-amd64 linux-arm64 macos-amd64 macos-arm64 \
                    windows-amd64 windows-proton
@@ -348,6 +388,7 @@ $(DIST_DIR):
 
 clean:
 	@rm -f  $(PROJECT) $(EDITOR_BIN) $(BXPRJ_BIN)
+	@rm -f  kaytehost kaytehost.so kaytehost.dll libkaytehost.so libkaytehost.dylib
 	@rm -rf $(BUILD_DIR)
 	@rm -f  *.o *.ppu link.res ppas.sh ppas.bat
 	@echo ">>> Cleaned."
@@ -382,6 +423,8 @@ info:
 	@echo "  make editor-all          editor all platforms + Windows"
 	@echo "  make buildxprj           buildxprj tool (native)"
 	@echo "  make buildxprj-all       buildxprj all platforms + Windows"
+	@echo "  make kaytehost           kayte built-ins as shared library (native)"
+	@echo "  make kaytehost-all       kaytehost all platforms + Windows"
 	@echo "  make clean / clean-all"
 	@echo ""
 	@echo "  Windows cross-compile requirements (Debian/Ubuntu):"

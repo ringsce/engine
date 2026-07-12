@@ -36,8 +36,8 @@ uses
   ref,
   qfiles,
   gl_local,
-  OpenGL,
-  qgl_win,
+  GL,
+  GLext,
   gl_model_h,
   gl_rmain;
 
@@ -59,7 +59,6 @@ var
 implementation
 
 uses
-  q_shwin,
   SysUtils,
   CPas,
   DelphiTypes,
@@ -193,14 +192,14 @@ void DrawGLWaterPoly (glpoly_t *p)
  float	*v;
 
  p = WaterWarpPolyVerts (p);
- qglBegin (GL_TRIANGLE_FAN);
+ glBegin (GL_TRIANGLE_FAN);
  v = p->verts[0];
  for (i=0 ; i<p->numverts ; i++, v+= VERTEXSIZE)
  {
-  qglTexCoord2f (v[3], v[4]);
-  qglVertex3fv (v);
+  glTexCoord2f (v[3], v[4]);
+  glVertex3fv (v);
  }
- qglEnd ();
+ glEnd ();
 }
 void DrawGLWaterPolyLightmap (glpoly_t *p)
 {
@@ -208,14 +207,14 @@ void DrawGLWaterPolyLightmap (glpoly_t *p)
  float	*v;
 
  p = WaterWarpPolyVerts (p);
- qglBegin (GL_TRIANGLE_FAN);
+ glBegin (GL_TRIANGLE_FAN);
  v = p->verts[0];
  for (i=0 ; i<p->numverts ; i++, v+= VERTEXSIZE)
  {
-  qglTexCoord2f (v[5], v[6]);
-  qglVertex3fv (v);
+  glTexCoord2f (v[5], v[6]);
+  glVertex3fv (v);
  }
- qglEnd ();
+ glEnd ();
 }
 *)
 
@@ -229,18 +228,18 @@ var
   i: integer;
   v: PSingle;
 begin
-  qglBegin(GL_POLYGON);
+  glBegin(GL_POLYGON);
 
   i := 0;
   v := @p^.verts[0];
   while (i < p^.NumVerts) do
   begin
-    qglTexCoord2f(PSingleArray(v)^[3], PSingleArray(v)^[4]);
-    qglVertex3fv(PGLFloat(v));
+    glTexCoord2f(PSingleArray(v)^[3], PSingleArray(v)^[4]);
+    glVertex3fv(PGLFloat(v));
     Inc(i);
     Inc(v, VERTEXSIZE);
   end;
-  qglEnd();
+  glEnd();
 end;
 
 //============
@@ -263,17 +262,17 @@ begin
   if (scroll = 0.0) then
     scroll := -64.0;
 
-  qglBegin(GL_POLYGON);
+  glBegin(GL_POLYGON);
   v := @p.verts[0];
   i := 0;
   while (i < p^.NumVerts) do
   begin
-    qglTexCoord2f((PSingleArray(v)^[3] + scroll), PSingleArray(v)^[4]);
-    qglVertex3fv(PGLfloat(v));
+    glTexCoord2f((PSingleArray(v)^[3] + scroll), PSingleArray(v)^[4]);
+    glVertex3fv(PGLfloat(v));
     Inc(v, VERTEXSIZE);
     Inc(i);
   end;
-  qglEnd();
+  glEnd();
 end;
 
 //PGM
@@ -292,9 +291,9 @@ begin
   if (gl_showtris.value = 0) then
     Exit;
 
-  qglDisable(GL_TEXTURE_2D);
-  qglDisable(GL_DEPTH_TEST);
-  qglColor4f(1, 1, 1, 1);
+  glDisable(GL_TEXTURE_2D);
+  glDisable(GL_DEPTH_TEST);
+  glColor4f(1, 1, 1, 1);
 
   for i := 0 to MAX_LIGHTMAPS - 1 do
   begin
@@ -306,12 +305,12 @@ begin
       begin
         for j := 2 to p.numverts - 1 do
         begin
-          qglBegin(GL_LINE_STRIP);
-          qglVertex3fv(@p.verts[0]);
-          qglVertex3fv(@p.verts[j - 1]);
-          qglVertex3fv(@p.verts[j]);
-          qglVertex3fv(@p.verts[0]);
-          qglEnd();
+          glBegin(GL_LINE_STRIP);
+          glVertex3fv(@p.verts[0]);
+          glVertex3fv(@p.verts[j - 1]);
+          glVertex3fv(@p.verts[j]);
+          glVertex3fv(@p.verts[0]);
+          glEnd();
         end;
         p := p^.chain;
       end;
@@ -319,8 +318,8 @@ begin
     end;
   end;
 
-  qglEnable(GL_DEPTH_TEST);
-  qglEnable(GL_TEXTURE_2D);
+  glEnable(GL_DEPTH_TEST);
+  glEnable(GL_TEXTURE_2D);
 end; //procedure
 
 {*
@@ -336,17 +335,17 @@ begin
   begin
     while (p <> nil) do
     begin
-      qglBegin(GL_POLYGON);
+      glBegin(GL_POLYGON);
       v := @p^.verts[0];
       j := 0;
       while (j < p^.NumVerts) do
       begin
-        qglTexCoord2f(PSingleArray(v)^[5], PSingleArray(v)^[6]);
-        qglVertex3fv(PGLfloat(v));
+        glTexCoord2f(PSingleArray(v)^[5], PSingleArray(v)^[6]);
+        glVertex3fv(PGLfloat(v));
         Inc(j);
         Inc(v, VERTEXSIZE);
       end;
-      qglEnd();
+      glEnd();
       p := p^.Chain;
     end;
   end
@@ -354,17 +353,17 @@ begin
   begin
     while (p <> nil) do
     begin
-      qglBegin(GL_POLYGON);
+      glBegin(GL_POLYGON);
       v := @p.verts[0];
       j := 0;
       while (j < p^.NumVerts) do
       begin
-        qglTexCoord2f(PSingleArray(v)^[5] - soffset, PSingleArray(v)^[6] - toffset);
-        qglVertex3fv(PGLfloat(v));
+        glTexCoord2f(PSingleArray(v)^[5] - soffset, PSingleArray(v)^[6] - toffset);
+        glVertex3fv(PGLfloat(v));
         Inc(j);
         Inc(v, VERTEXSIZE);
       end;
-      qglEnd();
+      glEnd();
       p := p^.Chain;
     end;
   end;
@@ -394,7 +393,7 @@ begin
     Exit;
 
   // don't bother writing Z
-  qglDepthMask(False);
+  glDepthMask(GL_FALSE);
 
   {*
   ** set the appropriate blending mode unless we're only looking at the
@@ -402,24 +401,24 @@ begin
   *}
   if (gl_lightmap.value = 0) then
   begin
-    qglEnable(GL_BLEND);
+    glEnable(GL_BLEND);
 
     if (gl_saturatelighting.value <> 0) then
-      qglBlendFunc(GL_ONE, GL_ONE)
+      glBlendFunc(GL_ONE, GL_ONE)
     else
     begin
       if (gl_monolightmap.string_[0] <> '0') then
       begin
         case UpCase(gl_monolightmap.string_[0]) of
-          'I': qglBlendFunc(GL_ZERO, GL_SRC_COLOR);
-          'L': qglBlendFunc(GL_ZERO, GL_SRC_COLOR);
+          'I': glBlendFunc(GL_ZERO, GL_SRC_COLOR);
+          'L': glBlendFunc(GL_ZERO, GL_SRC_COLOR);
           //'A':  <- Juha: This falls to default section as well.
         else
-          qglBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+          glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
         end;
       end
       else
-        qglBlendFunc(GL_ZERO, GL_SRC_COLOR);
+        glBlendFunc(GL_ZERO, GL_SRC_COLOR);
     end; //else
   end; //if
 
@@ -495,7 +494,7 @@ begin
 
              // try uploading the block now
         if (not LM_AllocBlock(smax, tmax, surf.dlight_s, surf.dlight_t)) then
-          ri.Sys_Error(ERR_FATAL, 'Consecutive calls to LM_AllocBlock(%d,%d) failed (dynamic)'#10, [smax, tmax]);
+          RI_Error(ERR_FATAL, 'Consecutive calls to LM_AllocBlock(%d,%d) failed (dynamic)'#10, [smax, tmax]);
 
         base := @gl_lms.lightmap_buffer;
         Inc(base, (surf.dlight_t * BLOCK_WIDTH + surf.dlight_s) * LIGHTMAP_BYTES);
@@ -525,9 +524,9 @@ begin
   {*
   ** restore state
   *}
-  qglDisable(GL_BLEND);
-  qglBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-  qglDepthMask(True);
+  glDisable(GL_BLEND);
+  glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+  glDepthMask(GL_TRUE);
 end; //procedure
 
 {*
@@ -557,7 +556,7 @@ begin
 
     // warp texture, no lightmaps
     GL_TexEnv(GL_MODULATE);
-    qglColor4f(gl_state.inverse_intensity,
+    glColor4f(gl_state.inverse_intensity,
       gl_state.inverse_intensity,
       gl_state.inverse_intensity,
       1.0);
@@ -618,7 +617,7 @@ begin
 
       GL_Bind(gl_state.lightmap_textures + fa.lightmaptexturenum);
 
-      qglTexSubImage2D(GL_TEXTURE_2D, 0,
+      glTexSubImage2D(GL_TEXTURE_2D, 0,
         fa^.light_s, fa^.light_t,
         smax, tmax,
         GL_LIGHTMAP_FORMAT,
@@ -657,9 +656,9 @@ begin
   //
   // go back to the world matrix
   //
-  qglLoadMatrixf(@r_world_matrix);
+  glLoadMatrixf(@r_world_matrix);
 
-  qglEnable(GL_BLEND);
+  glEnable(GL_BLEND);
   GL_TexEnv(GL_MODULATE);
 
   // the textures are prescaled up for a better lighting range,
@@ -672,12 +671,12 @@ begin
     GL_Bind(s.texinfo.image.texnum);
     Inc(c_brush_polys);
     if (s^.texinfo.flags and SURF_TRANS33) <> 0 then
-      qglColor4f(intens, intens, intens, 0.33)
+      glColor4f(intens, intens, intens, 0.33)
     else
       if (s^.texinfo.flags and SURF_TRANS66) <> 0 then
-        qglColor4f(intens, intens, intens, 0.66)
+        glColor4f(intens, intens, intens, 0.66)
       else
-        qglColor4f(intens, intens, intens, 1);
+        glColor4f(intens, intens, intens, 1);
     if (s^.flags and SURF_DRAWTURB) <> 0 then
       EmitWaterPolys(s)
     else
@@ -690,8 +689,8 @@ begin
   end;
 
   GL_TexEnv(GL_REPLACE);
-  qglColor4f(1, 1, 1, 1);
-  qglDisable(GL_BLEND);
+  glColor4f(1, 1, 1, 1);
+  glDisable(GL_BLEND);
 
   r_alpha_surfaces := nil;
 end;
@@ -716,7 +715,7 @@ begin
 
 //idsoft	GL_TexEnv( GL_REPLACE );
 
-  if (not Assigned(qglSelectTextureSGIS)) and (not Assigned(qglActiveTextureARB)) then
+  if (not Assigned(qglSelectTextureSGIS)) and (not Assigned(glActiveTextureARB)) then
   begin
     i := 0;
     image := @gltextures;
@@ -849,7 +848,7 @@ begin
 
       lmtex := surf^.lightmaptexturenum;
 
-      qglTexSubImage2D(GL_TEXTURE_2D, 0,
+      glTexSubImage2D(GL_TEXTURE_2D, 0,
         surf^.light_s, surf^.light_t,
         smax, tmax,
         GL_LIGHTMAP_FORMAT,
@@ -866,7 +865,7 @@ begin
 
       lmtex := 0;
 
-      qglTexSubImage2D(GL_TEXTURE_2D, 0,
+      glTexSubImage2D(GL_TEXTURE_2D, 0,
         surf^.light_s, surf^.light_t,
         smax, tmax,
         GL_LIGHTMAP_FORMAT,
@@ -890,15 +889,15 @@ begin
       while p <> nil do
       begin
         v := @p.verts[0];
-        qglBegin(GL_POLYGON);
+        glBegin(GL_POLYGON);
         for i := 0 to nv - 1 do
         begin
           qglMTexCoord2fSGIS(GL_TEXTURE0, (PSingleArray(v)^[3] + scroll), PSingleArray(v)^[4]);
           qglMTexCoord2fSGIS(GL_TEXTURE1, PSingleArray(v)^[5], PSingleArray(v)^[6]);
-          qglVertex3fv(PGLFloat(v));
+          glVertex3fv(PGLFloat(v));
           Inc(v, VERTEXSIZE);
         end;
-        qglEnd();
+        glEnd();
         p := p.chain;
       end;
     end
@@ -908,15 +907,15 @@ begin
       while p <> nil do
       begin
         v := @p^.verts[0];
-        qglBegin(GL_POLYGON);
+        glBegin(GL_POLYGON);
         for i := 0 to nv - 1 do
         begin
           qglMTexCoord2fSGIS(GL_TEXTURE0, PSingleArray(v)^[3], PSingleArray(v)^[4]);
           qglMTexCoord2fSGIS(GL_TEXTURE1, PSingleArray(v)^[5], PSingleArray(v)^[6]);
-          qglVertex3fv(PGLFloat(v));
+          glVertex3fv(PGLFloat(v));
           Inc(v, VERTEXSIZE);
         end;
-        qglEnd();
+        glEnd();
 
         p := p^.chain;
       end;
@@ -943,15 +942,15 @@ begin
       while p <> nil do
       begin
         v := @p^.verts[0];
-        qglBegin(GL_POLYGON);
+        glBegin(GL_POLYGON);
         for i := 0 to nv - 1 do
         begin
           qglMTexCoord2fSGIS(GL_TEXTURE0, (PSingleArray(v)^[3] + scroll), PSingleArray(v)^[4]);
           qglMTexCoord2fSGIS(GL_TEXTURE1, PSingleArray(v)^[5], PSingleArray(v)^[6]);
-          qglVertex3fv(PGLFloat(v));
+          glVertex3fv(PGLFloat(v));
           Inc(v, VERTEXSIZE);
         end;
-        qglEnd();
+        glEnd();
 
         p := p^.chain;
       end;
@@ -964,15 +963,15 @@ begin
       while p <> nil do
       begin
         v := @p^.verts[0];
-        qglBegin(GL_POLYGON);
+        glBegin(GL_POLYGON);
         for i := 0 to nv - 1 do
         begin
           qglMTexCoord2fSGIS(GL_TEXTURE0, PSingleArray(v)^[3], PSingleArray(v)^[4]);
           qglMTexCoord2fSGIS(GL_TEXTURE1, PSingleArray(v)^[5], PSingleArray(v)^[6]);
-          qglVertex3fv(PGLFloat(v));
+          glVertex3fv(PGLFloat(v));
           Inc(v, VERTEXSIZE);
         end;
-        qglEnd();
+        glEnd();
 
         p := p^.chain;
       end;
@@ -1004,7 +1003,7 @@ begin
     k := 0;
     while (k < r_newrefdef.num_dlights) do
     begin
-      R_MarkLights(lt, 1 shl k, Pointer(Cardinal(currentmodel^.nodes) + (currentmodel^.firstnode * sizeof(mnode_t))));
+      R_MarkLights(lt, 1 shl k, Pointer(PtrUInt(currentmodel^.nodes) + (currentmodel^.firstnode * sizeof(mnode_t))));
       Inc(k);
       Inc(lt);
     end;
@@ -1014,8 +1013,8 @@ begin
 
   if (currententity.flags and RF_TRANSLUCENT) <> 0 then
   begin
-    qglEnable(GL_BLEND);
-    qglColor4f(1, 1, 1, 0.25);
+    glEnable(GL_BLEND);
+    glColor4f(1, 1, 1, 0.25);
     GL_TexEnv(GL_MODULATE);
   end;
 
@@ -1059,8 +1058,8 @@ begin
   end
   else
   begin
-    qglDisable(GL_BLEND);
-    qglColor4f(1, 1, 1, 1);
+    glDisable(GL_BLEND);
+    glColor4f(1, 1, 1, 1);
     GL_TexEnv(GL_REPLACE);
   end;
 end; //procedure
@@ -1105,7 +1104,7 @@ begin
   if (R_CullBox(mins, maxs)) then
     Exit;
 
-  qglColor3f(1, 1, 1);
+  glColor3f(1, 1, 1);
   FillChar(gl_lms.lightmap_surfaces, sizeof(gl_lms.lightmap_surfaces), 0);
 
   VectorSubtract(vec3_t(r_newrefdef.vieworg), vec3_t(e^.origin), modelorg);
@@ -1118,7 +1117,7 @@ begin
     modelorg[2] := DotProduct(temp, up);
   end;
 
-  qglPushMatrix();
+  glPushMatrix();
   e^.angles[0] := -e^.angles[0]; // stupid quake bug
   e^.angles[2] := -e^.angles[2]; // stupid quake bug
   R_RotateForEntity(e);
@@ -1133,7 +1132,7 @@ begin
 
   R_DrawInlineBModel();
   GL_EnableMultitexture(false);
-  qglPopMatrix();
+  glPopMatrix();
 end;
 
 {*
@@ -1338,7 +1337,7 @@ begin
   gl_state.currenttextures[0] := -1;
   gl_state.currenttextures[1] := -1;
 
-  qglColor3f(1, 1, 1);
+  glColor3f(1, 1, 1);
   memset(@gl_lms.lightmap_surfaces, 0, sizeof(gl_lms.lightmap_surfaces));
   R_ClearSkyBox();
 
@@ -1495,8 +1494,8 @@ begin
     texture := gl_lms.current_lightmap_texture;
 
   GL_Bind(gl_state.lightmap_textures + texture);
-  qglTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-  qglTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+  glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+  glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 
   if dynamic_ then
   begin
@@ -1504,7 +1503,7 @@ begin
       if (gl_lms.allocated[i] > height) then
         height := gl_lms.allocated[i];
 
-    qglTexSubImage2D(GL_TEXTURE_2D,
+    glTexSubImage2D(GL_TEXTURE_2D,
       0,
       0, 0,
       BLOCK_WIDTH, height,
@@ -1514,7 +1513,7 @@ begin
   end
   else
   begin
-    qglTexImage2D(GL_TEXTURE_2D,
+    glTexImage2D(GL_TEXTURE_2D,
       0,
       gl_lms.internal_format,
       BLOCK_WIDTH, BLOCK_HEIGHT,
@@ -1524,7 +1523,7 @@ begin
       @gl_lms.lightmap_buffer);
     Inc(gl_lms.current_lightmap_texture);
     if (gl_lms.current_lightmap_texture = MAX_LIGHTMAPS) then
-      ri.Sys_Error(ERR_DROP, 'LM_UploadBlock() - MAX_LIGHTMAPS exceeded'#10, []);
+      ri.Sys_Error(ERR_DROP, 'LM_UploadBlock() - MAX_LIGHTMAPS exceeded'#10);
   end;
 end; //procedure
 
@@ -1672,7 +1671,7 @@ begin
     LM_UploadBlock(false);
     LM_InitBlock();
     if (not LM_AllocBlock(smax, tmax, surf^.light_s, surf^.light_t)) then
-      ri.Sys_Error(ERR_FATAL, 'Consecutive calls to LM_AllocBlock(%d,%d) failed'#10, [smax, tmax]);
+      RI_Error(ERR_FATAL, 'Consecutive calls to LM_AllocBlock(%d,%d) failed'#10, [smax, tmax]);
   end;
 
   surf^.lightmaptexturenum := gl_lms.current_lightmap_texture;
@@ -1764,9 +1763,9 @@ begin
   ** initialize the dynamic lightmap texture
   *}
   GL_Bind(gl_state.lightmap_textures + 0);
-  qglTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-  qglTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-  qglTexImage2D(GL_TEXTURE_2D,
+  glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+  glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+  glTexImage2D(GL_TEXTURE_2D,
     0,
     gl_lms.internal_format,
     BLOCK_WIDTH, BLOCK_HEIGHT,

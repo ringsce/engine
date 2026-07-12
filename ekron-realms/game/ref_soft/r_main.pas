@@ -273,7 +273,13 @@ uses
   r_sprite,
   r_alias_c,
   DelphiTypes,
-  q_shwin;
+  {$IFDEF DARWIN}
+  q_shmac
+  {$ELSE}{$IFDEF LINUX}
+  q_shlinux
+  {$ELSE}
+  q_shwin
+  {$ENDIF}{$ENDIF};
 
 const
   NUM_BEAM_SEGS = 6;
@@ -293,17 +299,13 @@ procedure Draw_BuildGammaTable; cdecl; forward;
 procedure R_DrawBeam(e: entity_p); cdecl; forward;
 
 function _SAR(AValue: Integer; AShift: Byte): Integer;
-asm
-  mov eax,AValue
-  mov cl,AShift
-  sar eax,cl
+begin
+  Result := SarLongint(AValue, AShift);
 end;
 
 function _SAL(AValue: Integer; AShift: Byte): Integer;
-asm
-  mov eax,AValue
-  mov cl,AShift
-  sal eax,cl
+begin
+  Result := AValue shl AShift;
 end;
 
 (*
@@ -323,9 +325,9 @@ begin
   r_notexture_mip^.height := 16;
   r_notexture_mip^.width := 16;
   r_notexture_mip^.pixels[0] := PByte(@r_notexture_buffer[sizeof(image_t)]);
-  r_notexture_mip^.pixels[1] := PByte(Cardinal(r_notexture_mip^.pixels[0]) + 16 * 16);
-  r_notexture_mip^.pixels[2] := PByte(Cardinal(r_notexture_mip^.pixels[1]) + 8 * 8);
-  r_notexture_mip^.pixels[3] := PByte(Cardinal(r_notexture_mip^.pixels[2]) + 4 * 4);
+  r_notexture_mip^.pixels[1] := PByte(PtrUInt(r_notexture_mip^.pixels[0]) + 16 * 16);
+  r_notexture_mip^.pixels[2] := PByte(PtrUInt(r_notexture_mip^.pixels[1]) + 8 * 8);
+  r_notexture_mip^.pixels[3] := PByte(PtrUInt(r_notexture_mip^.pixels[2]) + 4 * 4);
 
   for m := 0 to 3 do
   begin
@@ -338,7 +340,7 @@ begin
           dest^ := 0
         else
           dest^ := $FF;
-        dest := PByte(Cardinal(dest) + 1);
+        dest := PByte(PtrUInt(dest) + 1);
       end;
     end;
   end;
@@ -456,12 +458,12 @@ begin
 
     R_Register;
     Draw_GetPalette;
-    SWimp_Init(Pointer(hInstance), wndProc);
+    SWimp_Init(Pointer(PtrUInt(hInstance)), wndProc);
 
  // create the window
     R_BeginFrame(0);
 
-    ri.Con_Printf(PRINT_ALL, 'ref_soft version: %s', REF_VERSION);
+    ri.Con_Printf(PRINT_ALL, 'ref_soft version: ' + REF_VERSION + #10);
   except
     ri.Sys_Error(ERR_FATAL,'Unhandled exception in R_Init.')
   end;
@@ -522,11 +524,11 @@ begin
   begin
     surfaces := AllocMem(r_cnumsurfs * sizeof(surf_t));
     surface_p := surfaces;
-    surf_max := surf_p(Integer(surfaces) + (r_cnumsurfs * sizeof(surf_t)));
+    surf_max := surf_p(PtrUInt(surfaces) + PtrUInt(r_cnumsurfs * sizeof(surf_t)));
     r_surfsonstack := false;
  // surface 0 doesn't really exist; it's just a dummy because index 0
  // is used to indicate no edge attached to surface
-    Dec(Integer(surfaces), SizeOf(surf_t));
+    Dec(surfaces, 1);
     R_SurfacePatch;
   end
   else
@@ -598,7 +600,7 @@ begin
     cluster := leaf^.cluster;
     if (cluster = -1) then
     begin
-      Inc(Integer(leaf), Sizeof(mleaf_t));
+      Inc(leaf, 1);
       continue;
     end;
     if (PByteArray(vis)^[cluster shr 3] and (1 shl (cluster and 7))) <> 0 then
@@ -611,7 +613,7 @@ begin
         node := node^.parent;
       until (node = nil);
     end;
-    Inc(Cardinal(leaf), Sizeof(mleaf_t));
+    Inc(leaf, 1);
   end;
 end;
 
@@ -675,6 +677,8 @@ begin
           R_DrawSprite;
         mod_alias:
           R_AliasDrawModel;
+      else
+        ; // mod_brush/mod_bad: not entity-drawable here
       end;
     end
   end;
@@ -713,6 +717,8 @@ begin
           R_DrawSprite;
         mod_alias:
           R_AliasDrawModel;
+      else
+        ; // mod_brush/mod_bad: not entity-drawable here
       end;
     end;
   end;
@@ -989,16 +995,16 @@ CODEFUSION:
   end
   else
   begin
-    r_edges := edge_p((Cardinal(@ledges[0])+CACHE_SIZE-1) and (not Cardinal(CACHE_SIZE-1)));
+    r_edges := edge_p((PtrUInt(@ledges[0])+CACHE_SIZE-1) and (not PtrUInt(CACHE_SIZE-1)));
   end;
 
   if (r_surfsonstack) then
   begin
-    surfaces := surf_p((Cardinal(@lsurfs[0])+CACHE_SIZE-1) and (not Cardinal(CACHE_SIZE-1)));
-    surf_max := surf_p(Integer(surfaces)+(r_cnumsurfs*SizeOf(surf_t)));
+    surfaces := surf_p((PtrUInt(@lsurfs[0])+CACHE_SIZE-1) and (not PtrUInt(CACHE_SIZE-1)));
+    surf_max := surf_p(PtrUInt(surfaces)+(r_cnumsurfs*SizeOf(surf_t)));
   // surface 0 doesn't really exist; it's just a dummy because index 0
   // is used to indicate no edge attached to surface
-    Dec(Integer(surfaces), Sizeof(surf_t));
+    Dec(surfaces, 1);
     R_SurfacePatch;
   end;
   R_BeginEdgeFrame;
@@ -1072,14 +1078,14 @@ begin
   begin
     for j := 0 to 2 do
     begin
-      v := Trunc(premult[j] + one_minus_alpha * PByte(Integer(_in) + j)^);
+      v := Trunc(premult[j] + one_minus_alpha * PByte(PtrUInt(_in) + j)^);
       if (v > 255) then
         v := 255;
-      PByte(Integer(_out) + j)^ := v;
+      PByte(PtrUInt(_out) + j)^ := v;
     end;
-    PByte(Integer(_out) + 3)^ := 255;
-    _in := PByte(Integer(_in) + 4);
-    _out := PByte(Integer(_out) + 4);
+    PByte(PtrUInt(_out) + 3)^ := 255;
+    _in := PByte(PtrUInt(_in) + 4);
+    _out := PByte(PtrUInt(_out) + 4);
   end;
 
   R_GammaCorrectAndSetPalette(PByte(@palette[0, 0]));
@@ -1308,9 +1314,9 @@ var
 begin
   for I := 0 to 255 do
   begin
-    sw_state.currentpalette[i * 4 + 0] := sw_state.gammatable[PByte(Integer(palette) + (i * 4 + 0))^];
-    sw_state.currentpalette[i * 4 + 1] := sw_state.gammatable[PByte(Integer(palette) + (i * 4 + 1))^];
-    sw_state.currentpalette[i * 4 + 2] := sw_state.gammatable[PByte(Integer(palette) + (i * 4 + 2))^];
+    sw_state.currentpalette[i * 4 + 0] := sw_state.gammatable[PByte(PtrUInt(palette) + (i * 4 + 0))^];
+    sw_state.currentpalette[i * 4 + 1] := sw_state.gammatable[PByte(PtrUInt(palette) + (i * 4 + 1))^];
+    sw_state.currentpalette[i * 4 + 2] := sw_state.gammatable[PByte(PtrUInt(palette) + (i * 4 + 2))^];
   end;
   SWimp_SetPalette(PByteArray(@sw_state.currentpalette[0]));
 end;
@@ -1329,7 +1335,7 @@ begin
   w := abs(vid.rowbytes) shr 2; // stupid negative pitch win32 stuff...
   for I := 0 to vid.height - 1 do
   begin
-    d := PIntegerArray(Integer(vid.buffer) + i * vid.rowbytes);
+    d := PIntegerArray(PtrUInt(vid.buffer) + i * vid.rowbytes);
     for j := 0 to w - 1 do
       d[j] := 0;
   end;
@@ -1447,7 +1453,7 @@ begin
   LoadPCX('pics/colormap.pcx', @vid.colormap, @pal, nil, nil);
   if (vid.colormap = nil) then
     ri.Sys_Error(ERR_FATAL, 'Couldn''t load pics/colormap.pcx');
-  vid.alphamap := PByte(Integer(vid.colormap) + 64 * 256);
+  vid.alphamap := PByte(PtrUInt(vid.colormap) + 64 * 256);
 
   _out := PByteArray(@d_8to24table);
   for I := 0 to 255 do
@@ -1458,7 +1464,7 @@ begin
     _out^[0] := r;
     _out^[1] := g;
     _out^[2] := b;
-    _out := PByteArray(Integer(_out) + 4);
+    _out := PByteArray(PtrUInt(_out) + 4);
   end;
   FreeMem(pal);
 end;

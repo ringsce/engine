@@ -898,7 +898,7 @@ begin
     if (s[strlen(s) - 1] <> '.') then
     begin
       list[nfiles] := StrNew(s);      // strdup(s)
-{$IFDEF WIN32}
+{$IFDEF MSWINDOWS}
       StrLower(list[nfiles]);          // strlwr(list[nfiles]);
 {$ENDIF}
       Inc(nfiles);

@@ -13,9 +13,9 @@ uses
   Cmd,
   Common,
   {$IFDEF LINUX}
-  BaseUnix, Unix, UnixType;
+  BaseUnix, Unix, UnixType,
   {$ENDIF}
-  CVar in '../qcommon/CVar.pas';  // Adjust path if needed
+  CVar;
 
 // Declare all functions and procedures here
 
@@ -36,95 +36,31 @@ procedure FS_CreatePath(path: PChar); cdecl;
 function Developer_searchpath(who: Integer): Integer; cdecl;
 function FS_ListFiles(findname: PChar; var numfiles: Integer; musthave, canthave: Cardinal): PPCharArray; cdecl;
 
+var
+  fs_gamedirvar: cvar_p;
+  file_from_pak: Integer;
+
 implementation
 
 uses // THIS IS THE CORRECT PLACE FOR IMPLEMENTATION-SPECIFIC USES
   {$IFDEF MSWINDOWS}
-  sys_win, cd_win, q_shwin,
+  sys_win, q_shwin,
   {$ENDIF}
 
   {$IFDEF LINUX}
-  sys_linux, cd_sdl, q_shlinux,
+  sys_linux, q_shlinux,
   {$ENDIF}
 
   {$IFDEF DARWIN}
-  sys_mac, cd_sdl, q_shmac, // Use macOS-specific system handling
+  sys_mac, q_shmac, // Use macOS-specific system handling
   {$ENDIF}
 
   (*{$IFDEF FPC}
   q_shlinux, // FPC-specific shared library handling for Linux/macOS
   {$ENDIF}*)
 
+  Pk4,
   CPas;
-
-// Stub implementations to avoid linker errors -- these can stay where they are
-
-procedure FS_InitFilesystem; cdecl;
-begin
-end;
-
-procedure FS_SetGamedir(dir: PChar); cdecl;
-begin
-end;
-
-function FS_Gamedir: PChar; cdecl;
-begin
-  Result := nil;
-end;
-
-function FS_NextPath(prevpath: PChar): PChar; cdecl;
-begin
-  Result := nil;
-end;
-
-procedure FS_ExecAutoexec; cdecl;
-begin
-end;
-
-function FS_FOpenFile(filename: PChar; var file_: Integer): Integer; cdecl;
-begin
-  Result := -1;
-end;
-
-procedure FS_FCloseFile(var file_: Integer); cdecl;
-begin
-end;
-
-function FS_LoadFile(path: PChar; buffer: PPointer): Integer; cdecl;
-begin
-  Result := -1;
-end;
-
-procedure FS_Read(buffer: Pointer; len: Integer; var file_: Integer); cdecl;
-begin
-end;
-
-procedure FS_FreeFile(buffer: Pointer); cdecl;
-begin
-end;
-
-procedure FS_CreatePath(path: PChar); cdecl;
-begin
-end;
-
-function Developer_searchpath(who: Integer): Integer; cdecl;
-begin
-  Result := 0;
-end;
-
-function FS_ListFiles(findname: PChar; var numfiles: Integer; musthave, canthave: Cardinal): PPCharArray; cdecl;
-begin
-  Result := nil;
-end;
-
-// if a packfile directory differs from this, it is assumed to be hacked
-const
-  // Full version
-  PAK0_CHECKSUM = $40E614E0;
-  // Demo
-  // PAK0_CHECKSUM        = $b2c6d7ea;
-  // OEM
-  // PAK0_CHECKSUM        = $78e135c;
 
   (*
   =============================================================================
@@ -133,31 +69,6 @@ const
 
   =============================================================================
   *)
-
-type
-  //
-  // in memory
-  //
-
-  PackFile_p = ^PackFile_t;
-  PackFile_t = record
-    name: array[0..MAX_QPATH - 1] of Char;
-    filepos: Integer;
-    filelen: Integer;
-  end;
-  PackFile_a = ^PackFile_at;
-  PackFile_at = array[0..MaxInt div SizeOf(PackFile_t) - 1] of PackFile_t;
-
-  //Pfile = ^file;
-
-  pack_p = ^pack_t;
-  pack_t = record
-    filename: array[0..MAX_OSPATH - 1] of Char;
-    handle: Integer;
-    numfiles: Integer;
-    files: PackFile_a;
-  end;
-  //pack_t = pack_s;
 
 type
   filelink_p = ^filelink_t;
@@ -172,17 +83,14 @@ type
 var
   fs_links: filelink_p;
   fs_gamedir_: array[0..MAX_OSPATH - 1] of Char;
-  file_from_pak: Integer = 0;
   fs_basedir: cvar_p;
   fs_cddir: cvar_p;
-  fs_gamedirvar: cvar_p;
 
 
 type
   searchpath_p = ^searchpath_t;
   searchpath_t = record
     filename: array[0..MAX_OSPATH - 1] of Char;
-    pack: pack_p;                      // only one of filename / pack will be used
     next: searchpath_p;
   end;
   //searchpath_t = searchpath_s;
@@ -325,27 +233,37 @@ a seperate file.
 ===========
 *)
 
-{$IFNDEF NO_ADDONS}
+// Build dest = a + sep + b without Com_sprintf (avoids FPC aarch64 open-array bug).
+procedure JoinPath(dest: PChar; maxLen: Integer; a, sep, b: PChar);
+var n: Integer;
+begin
+  StrLCopy(dest, a, maxLen - 1);
+  n := StrLen(dest);
+  if (sep <> nil) and (n < maxLen - 1) then
+  begin
+    StrLCopy(dest + n, sep, maxLen - 1 - n);
+    n := StrLen(dest);
+  end;
+  if n < maxLen - 1 then
+    StrLCopy(dest + n, b, maxLen - 1 - n);
+end;
 
 function FS_FOpenFile(filename: PChar; var file_: integer): Integer;
 var
   search: searchpath_p;
   netpath: array[0..MAX_OSPATH - 1] of Char;
-  pak: pack_p;
-  i: Integer;
   link: filelink_p;
 begin
   file_from_pak := 0;
 
   // check for links first
-  // for (link = fs_links ; link ; link=link->next)
   link := fs_links;
-
   while (link <> nil) do
   begin
-    if (strncmp(filename, link.from, link.fromlength) = 0) then // strncmp
+    if (strncmp(filename, link.from, link.fromlength) = 0) then
     begin
-      Com_sprintf(netpath, SizeOf(netpath), '%s%s', [link.to_, filename + link.fromlength]);
+      // netpath = link.to_ + (filename + link.fromlength)
+      JoinPath(netpath, SizeOf(netpath), link.to_, nil, filename + link.fromlength);
       file_ := FileOpen(netpath, fmOpenRead);
       if (file_ <> -1) then
       begin
@@ -360,48 +278,19 @@ begin
     link := link.next;
   end;
 
-  //
   // search through the path, one element at a time
-  //
-    // for (search = fs_searchpaths ; search ; search = search->next)
+  // (pk4 archives are pre-extracted to a scratch directory by
+  // FS_AddGameDirectory, so every search path entry is a plain directory)
   search := fs_searchpaths;
   while (search <> nil) do
   begin
-    // is the element a pak file?
-    if (search.pack <> nil) then
+    JoinPath(netpath, SizeOf(netpath), PChar(@search.filename[0]), '/', filename);
+    file_ := FileOpen(netpath, fmOpenRead);
+    if (file_ <> -1) then
     begin
-      // look through all the pak file elements
-      pak := search.pack;
-      for i := 0 to pak.numfiles - 1 do
-      begin
-        if (Q_strcasecmp(pak.files[i].name, filename) = 0) then
-        begin                           // found it!
-          file_from_pak := 1;
-          Com_DPrintf('PackFile: %s : %s'#10, [pak.filename, filename]);
-          // open a new file on the pakfile
-          file_ := FileOpen(pak.filename, fmOpenRead or fmShareDenyNone);
-          if (file_ = -1) then
-            Com_Error(ERR_FATAL, 'Couldn''t reopen %s', [pak.filename]);
-          FileSeek(file_, pak.files[i].filepos, 0);
-          Result := pak.files[i].filelen;
-          Exit;
-        end;
-      end;
-    end
-    else
-    begin
-      // check a file in the directory tree
-
-      Com_sprintf(netpath, SizeOf(netpath), '%s/%s', [search.filename, filename]);
-
-      file_ := FileOpen(netpath, fmOpenRead);
-      if (file_ <> -1) then
-      begin
-        Com_DPrintf('FindFile: %s'#10, [netpath]);
-
-        Result := FS_filelength(file_);
-        Exit;
-      end;
+      Com_DPrintf('FindFile: %s'#10, [netpath]);
+      Result := FS_filelength(file_);
+      Exit;
     end;
 
     search := search.next;
@@ -411,75 +300,6 @@ begin
   file_ := 0;
   Result := -1;
 end;
-
-{$ELSE}
-
-// this is just for demos to prevent add on hacking
-
-function FS_FOpenFile(filename: PChar; var file_: integer): Integer;
-var
-  search: searchpath_p;
-  netpath: array[0..MAX_OSPATH - 1] of Char;
-  pak: pack_p;
-  i: Integer;
-begin
-  file_from_pak := 0;
-
-  // get config from directory, everything else from pak
-  if (StrComp(filename, 'config.cfg') = 0) or (StrLComp(filename, 'players/', 8) = 0) then
-  begin
-    Com_sprintf(netpath, SizeOf(netpath), '%s/%s', [FS_Gamedir(), filename]);
-    file_ := FileOpen(netpath, fmOpenRead);
-    if (file_ = -1) then
-    begin
-      Result := -1;
-      Exit;
-    end;
-
-    Com_DPrintf('FindFile: %s'#10, [netpath]);
-
-    Result := FS_filelength(file_);
-    Exit;
-  end;
-
-  // for (search = fs_searchpaths ; search ; search = search->next)
-  search := fs_searchpaths;
-  while (search <> nil) do
-  begin
-    if (search.pack <> nil) then
-      Break;
-    search := search.next;
-  end;
-
-  if (search = nil) then
-  begin
-    Result := -1;
-    Exit;
-  end;
-
-  pak := search.pack;
-  for i := 0 to pak.numfiles - 1 do
-  begin
-    if (Q_strcasecmp(pak.files[i].name, filename) = 0) then
-    begin                           // found it!
-      file_from_pak := 1;
-      Com_DPrintf('PackFile: %s : %s'#10, [pak.filename, filename]);
-      // open a new file on the pakfile
-      file_ := FileOpen(pak.filename, fmOpenRead);
-      if (file_ = -1) then
-        Com_Error(ERR_FATAL, 'Couldn''t reopen %s', [pak.filename]);
-      FileSeek(file_, pak.files[i].filepos, 0);
-      Result := pak.files[i].filelen;
-      Exit;
-    end;
-  end;
-
-  Com_DPrintf('FindFile: can''t find %s'#10, [filename]);
-
-  Result := -1;
-end;
-
-{$ENDIF}
 
 (*
 =================
@@ -511,12 +331,8 @@ begin
     read := FileRead(file_, buf^, block);
     if (read = 0) then
     begin
-      // we might have been trying to read from a CD
       if (tries = 0) then
-      begin
-        tries := 1;
-        CDAudio_Stop;
-      end
+        tries := 1
       else
         Com_Error(ERR_FATAL, 'FS_Read: 0 bytes read', []);
     end;
@@ -589,87 +405,17 @@ begin
 end;
 
 (*
-=================
-FS_LoadPackFile
-
-Takes an explicit (not game tree related) path to a pak file.
-
-Loads the header and directory, adding the files at the beginning
-of the list so they override previous pack files.
-=================
-*)
-
-function FS_LoadPackFile(packfile: PChar): pack_p;
-var
-  header: dpackheader_t;
-  i: Integer;
-  newfiles: PackFile_a;
-  numpackfiles: Integer;
-  pack: pack_p;
-  packhandle: integer;             //File
-  info: array[0..MAX_FILES_IN_PACK - 1] of dpackfile_t;
-{$IFDEF NO_ADDONS}
-  checksum: Cardinal;
-{$ENDIF}
-begin
-  packhandle := FileOpen(packfile, fmOpenRead or fmShareDenyNone);
-  if (packhandle = -1) then
-  begin
-    Result := nil;
-    Exit;
-  end;
-
-  FileRead(packhandle, header, sizeof(header)); // fread (&header, 1, sizeof(header), packhandle);
-  if (LittleLong(header.ident) <> IDPAKHEADER) then
-    Com_Error(ERR_FATAL, '%s is not a packfile', [packfile]);
-  header.dirofs := LittleLong(header.dirofs);
-  header.dirlen := LittleLong(header.dirlen);
-
-  numpackfiles := header.dirlen div SizeOf(dpackfile_t);
-
-  if (numpackfiles > MAX_FILES_IN_PACK) then
-    Com_Error(ERR_FATAL, '%s has %d files', [packfile, numpackfiles]);
-
-  newfiles := Z_Malloc(numpackfiles * SizeOf(packfile_t));
-
-  FileSeek(packhandle, header.dirofs, 0); // fseek (packhandle, header.dirofs, SEEK_SET);
-  FileRead(packhandle, info, header.dirlen); // fread (info, 1, header.dirlen, packhandle);
-
-{$IFDEF NO_ADDONS}
-  // crc the directory to check for modifications
-  checksum := Com_BlockChecksum(@info, header.dirlen);
-
-  if (checksum <> PAK0_CHECKSUM) then
-  begin
-    Result := nil;
-    Exit;
-  end;
-
-{$ENDIF}
-  // parse the directory
-  for i := 0 to numpackfiles - 1 do
-  begin
-    StrCopy(newfiles[i].name, info[i].name);
-    newfiles[i].filepos := LittleLong(info[i].filepos);
-    newfiles[i].filelen := LittleLong(info[i].filelen);
-  end;
-
-  pack := Z_Malloc(SizeOf(pack_t));
-  StrCopy(pack.filename, packfile);
-  pack.handle := packhandle;
-  pack.numfiles := numpackfiles;
-  pack.files := newfiles;
-
-  Com_Printf('Added packfile %s (%d files)'#10, [packfile, numpackfiles]);
-  Result := pack;
-end;
-
-(*
 ================
 FS_AddGameDirectory
 
 Sets fs_gamedir_, adds the directory to the head of the path,
-then loads and adds pak1.pak pak2.pak ...
+then extracts and adds pak0.pk4 pak1.pk4 ... pak9.pk4
+
+pk4 files are standard ZIP archives (stored or deflated entries), so they
+can be authored with any compliant zip tool. Each one is extracted once
+to a sibling "<name>.pk4dir" scratch directory, which is then added to the
+search path like an ordinary game directory - re-extraction is skipped on
+later runs as long as the pk4's size hasn't changed.
 ================
 *)
 
@@ -677,30 +423,28 @@ procedure FS_AddGameDirectory(dir: PChar);
 var
   i: Integer;
   search: searchpath_p;
-  pak: pack_p;
   pakfile: array[0..MAX_OSPATH - 1] of Char;
+  pakdir: array[0..MAX_OSPATH - 1] of Char;
+  s: AnsiString;
 begin
+  if dir = nil then Exit;
   StrCopy(fs_gamedir_, dir);
 
-  //
-  // add the directory to the search path
-  //
   search := Z_Malloc(SizeOf(searchpath_t));
   StrCopy(search.filename, dir);
   search.next := fs_searchpaths;
   fs_searchpaths := search;
 
-  //
-  // add any pak files in the format pak0.pak pak1.pak, ...
-  //
   for i := 0 to 9 do
   begin
-    Com_sprintf(pakfile, SizeOf(pakfile), '%s/pak%d.pak', [dir, i]);
-    pak := FS_LoadPackFile(pakfile);
-    if (pak = nil) then
+    s := AnsiString(dir) + '/pak' + AnsiString(IntToStr(i)) + '.pk4';
+    StrPLCopy(pakfile, s, SizeOf(pakfile) - 1);
+    s := AnsiString(dir) + '/pak' + AnsiString(IntToStr(i)) + '.pk4dir';
+    StrPLCopy(pakdir, s, SizeOf(pakdir) - 1);
+    if not PK4_ExtractToDir(pakfile, pakdir) then
       Continue;
     search := Z_Malloc(SizeOf(searchpath_t));
-    search.pack := pak;
+    StrCopy(search.filename, pakdir);
     search.next := fs_searchpaths;
     fs_searchpaths := search;
   end;
@@ -728,16 +472,18 @@ FS_ExecAutoexec
 =============
 *)
 
-procedure FS_ExecAutoexec;
+procedure FS_ExecAutoexec; cdecl{$IFDEF DARWIN}; public name '_FS_ExecAutoexec'{$ELSE}; public name 'FS_ExecAutoexec'{$ENDIF};
 var
   dir: PChar;
   name: array[0..MAX_QPATH - 1] of Char;
+  s: AnsiString;
 begin
   dir := Cvar_VariableString('gamedir');
-  if (dir <> nil) then
-    Com_sprintf(name, sizeof(name), '%s/%s/autoexec.cfg', [fs_basedir.string_, dir])
+  if (dir <> nil) and (dir[0] <> #0) then
+    s := AnsiString(fs_basedir.string_) + '/' + AnsiString(dir) + '/autoexec.cfg'
   else
-    Com_sprintf(name, sizeof(name), '%s/%s/autoexec.cfg', [fs_basedir.string_, BASEDIRNAME]);
+    s := AnsiString(fs_basedir.string_) + '/' + BASEDIRNAME + '/autoexec.cfg';
+  StrPLCopy(name, s, SizeOf(name) - 1);
   if (Sys_FindFirst(name, 0, SFF_SUBDIR or SFF_HIDDEN or SFF_SYSTEM) <> nil) then
     Cbuf_AddText('exec autoexec.cfg'#10);
   Sys_FindClose;
@@ -751,14 +497,14 @@ Sets the gamedir and path to a different directory.
 ================
 *)
 
-procedure FS_SetGamedir(dir: PChar);
+procedure FS_SetGamedir(dir: PChar); cdecl{$IFDEF DARWIN}; public name '_FS_SetGamedir'{$ELSE}; public name 'FS_SetGamedir'{$ENDIF};
 var
   next: searchpath_p;
 begin
   if (strstr(dir, '..') <> nil) or (strstr(dir, '/') <> nil) or
     (strstr(dir, '\') <> nil) or (strstr(dir, ':') <> nil) then
   begin
-    Com_Printf('Gamedir should be a single filename, not a path'#10);
+    Com_Printf('Gamedir should be a single filename, not a path'#10, []);
     Exit;
   end;
 
@@ -767,12 +513,6 @@ begin
   //
   while (fs_searchpaths <> fs_base_searchpaths) do
   begin
-    if (fs_searchpaths.pack <> nil) then
-    begin
-      FileClose(fs_searchpaths.pack.handle);
-      Z_Free(fs_searchpaths.pack.files);
-      Z_Free(fs_searchpaths.pack);
-    end;
     next := fs_searchpaths.next;
     Z_Free(fs_searchpaths);
     fs_searchpaths := next;
@@ -784,7 +524,7 @@ begin
   if (dedicated <> nil) and (dedicated.value = 0) then
     Cbuf_AddText('vid_restart'#10'snd_restart'#10);
 
-  Com_sprintf(fs_gamedir_, SizeOf(fs_gamedir_), '%s/%s', [fs_basedir.string_, dir]);
+  JoinPath(fs_gamedir_, SizeOf(fs_gamedir_), fs_basedir.string_, '/', dir);
 
   if (strcmp(dir, BASEDIRNAME) = 0) or (dir^ = #0) then
   begin
@@ -815,7 +555,7 @@ var
 begin
   if (Cmd_Argc <> 3) then
   begin
-    Com_Printf('USAGE: link <from> <to>'#10);
+    Com_Printf('USAGE: link <from> <to>'#10, []);
     Exit;
   end;
 
@@ -893,7 +633,7 @@ begin
     if (s[strlen(s) - 1] <> '.') then
     begin
       list[nfiles] := StrNew(s);      // strdup(s)
-{$IFDEF WIN32}
+{$IFDEF MSWINDOWS}
       StrLower(list[nfiles]);          // strlwr(list[nfiles]);
 {$ENDIF}
       Inc(nfiles);
@@ -920,6 +660,7 @@ var
   i: Integer;
 begin
   path := nil;
+  FillChar(findname, SizeOf(findname), #0);
   wildcard := '*.*';
 
   if (Cmd_Argc <> 1) then
@@ -932,7 +673,7 @@ begin
   begin
     tmp := findname;
 
-    Com_sprintf(findname, SizeOf(findname), '%s/%s', [path, wildcard]);
+    JoinPath(findname, SizeOf(findname), path, '/', wildcard);
 
     while (tmp^ <> #0) do
     begin
@@ -981,10 +722,7 @@ begin
   begin
     if (s = fs_base_searchpaths) then
       Com_Printf('----------'#10, []);
-    if (s.pack <> nil) then
-      Com_Printf('%s (%d files)'#10, [s.pack.filename, s.pack.numfiles])
-    else
-      Com_Printf('%s'#10, [s.filename]);
+    Com_Printf('%s'#10, [s.filename]);
     s := s.next;
   end;
 
@@ -1022,11 +760,6 @@ begin
   s := fs_searchpaths;
   while (s <> nil) do
   begin
-    if (s.pack <> nil) then
-    begin
-      s := s.next;
-      Continue;
-    end;
     if (prevpath = prev) then
     begin
       Result := s.filename;
@@ -1051,24 +784,12 @@ begin
   Cmd_AddCommand('link', @FS_Link_f);
   Cmd_AddCommand('dir', @FS_Dir_f);
 
-  //
-  // basedir <path>
-  // allows the game to run from outside the data tree
-  //
   fs_basedir := Cvar_Get('basedir', '.', CVAR_NOSET);
 
-  //
-  // cddir <path>
-  // Logically concatenates the cddir after the basedir for
-  // allows the game to run from outside the data tree
-  //
   fs_cddir := Cvar_Get('cddir', '', CVAR_NOSET);
-  if (fs_cddir.string_[0] <> #0) then
+  if (fs_cddir <> nil) and (fs_cddir.string_ <> nil) and (fs_cddir.string_[0] <> #0) then
     FS_AddGameDirectory(va('%s/' + BASEDIRNAME, [fs_cddir.string_]));
 
-  //
-  // start up with baseq2 by default
-  //
   FS_AddGameDirectory(va('%s/' + BASEDIRNAME, [fs_basedir.string_]));
 
   // any set gamedirs will be freed up to here
@@ -1076,7 +797,7 @@ begin
 
   // check for game override
   fs_gamedirvar := Cvar_Get('game', '', CVAR_LATCH or CVAR_SERVERINFO);
-  if (fs_gamedirvar.string_[0] <> #0) then
+  if (fs_gamedirvar <> nil) and (fs_gamedirvar.string_ <> nil) and (fs_gamedirvar.string_[0] <> #0) then
     FS_SetGamedir(fs_gamedirvar.string_);
 end;
 

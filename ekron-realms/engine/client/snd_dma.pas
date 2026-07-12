@@ -131,11 +131,15 @@ uses
   CVar,
   Cmd,
   Files,
-  {$IFDEF WIN32}
+  {$IFDEF MSWINDOWS}
   snd_win,
   {$ELSE}
-  //snd_linux, // i switched to SDL library due to difficult on translate this unit.. by FAB
+  {$IFDEF DARWIN}
+  snd_mac,
+  {$ELSE}
+  //snd_linux,
   snd_sdl,
+  {$ENDIF}
   {$ENDIF}
   snd_mix,
   snd_mem;
@@ -161,7 +165,7 @@ begin
   Com_Printf('%5d samplebits'#10, [dma.samplebits]);
   Com_Printf('%5d submission_chunk'#10, [dma.submission_chunk]);
   Com_Printf('%5d speed'#10, [dma.speed]);
-  Com_Printf('$%x dma buffer'#10, [Cardinal(dma.buffer)]);
+  Com_Printf('$%x dma buffer'#10, [PtrUInt(dma.buffer)]);
 end;
 
 (*
@@ -175,7 +179,6 @@ var
   cv: cvar_p;
 begin
   Com_Printf(#10'------- sound initialization -------'#10, []);
-
   cv := Cvar_Get('s_initsound', '1', 0);
   if (cv.value = 0) then
     Com_Printf('not initializing.'#10, [])
@@ -187,29 +190,20 @@ begin
     s_mixahead := Cvar_Get('s_mixahead', '0.2', CVAR_ARCHIVE);
     s_show := Cvar_Get('s_show', '0', 0);
     s_testsound := Cvar_Get('s_testsound', '0', 0);
-    s_primary := Cvar_Get('s_primary', '0', CVAR_ARCHIVE); // win32 specific
-
+    s_primary := Cvar_Get('s_primary', '0', CVAR_ARCHIVE);
     Cmd_AddCommand('play', S_Play);
     Cmd_AddCommand('stopsound', S_StopAllSounds);
     Cmd_AddCommand('soundlist', S_SoundList);
     Cmd_AddCommand('soundinfo', S_SoundInfo_f);
-
-    if (not SNDDMA_Init) then
-      exit;
-
+    if (not SNDDMA_Init) then exit;
     S_InitScaletable;
-
     sound_started := 1;
     num_sfx := 0;
-
     soundtime := 0;
     paintedtime := 0;
-
     Com_Printf('sound sampling rate: %d'#10, [dma.speed]);
-
     S_StopAllSounds;
   end;
-
   Com_Printf(#10'------------------------------------'#10, []);
 end;
 
@@ -680,12 +674,12 @@ begin
   n := CS_PLAYERSKINS + ent^.number - 1;
   if (cl.configstrings[n][0] <> #0) then
   begin
-    p := strchr(cl.configstrings[n], Byte('\'));
+    p := strchr(cl.configstrings[n], '\');
     if (p <> nil) then
     begin
       p := p + 1;
       strcpy(model, p);
-      p := strchr(model, Byte('/'));
+      p := strchr(model, '/');
       if (p <> nil) then
         p^ := #0;
     end;
@@ -1267,7 +1261,7 @@ begin
   i := 1;
   while (i < Cmd_Argc()) do
   begin
-    if not (strchr(Cmd_Argv(i), Byte('.')) <> nil) then
+    if not (strchr(Cmd_Argv(i), '.') <> nil) then
     begin
       strcpy(name, Cmd_Argv(i));
       strcat(name, '.wav');

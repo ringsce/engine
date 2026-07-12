@@ -25,4 +25,12 @@ class AuthMiddleware {
         
         return $payload;
     }
+
+    public static function requireRole(object $auth, array $roles): void {
+        if (!in_array($auth->role ?? 'user', $roles, true)) {
+            http_response_code(403);
+            echo json_encode(['success' => false, 'message' => 'Insufficient permissions']);
+            exit;
+        }
+    }
 }

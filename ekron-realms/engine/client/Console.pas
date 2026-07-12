@@ -85,11 +85,16 @@ uses
   menu,
   cl_main,
   Keys,
-  {$IFDEF WIN32}
+  {$IFDEF MSWINDOWS}
   vid_dll,
+  {$ELSE}
+  {$IFDEF DARWIN}
+  vid_macos,
   {$ELSE}
   vid_so,
   {$ENDIF}
+  {$ENDIF}
+  vid_h,
   files;
 
 var
@@ -386,7 +391,6 @@ begin
   // register our commands
   //
   con_notifytime := Cvar_Get('con_notifytime', '3', 0);
-
   Cmd_AddCommand('toggleconsole', Con_ToggleConsole_f);
   Cmd_AddCommand('togglechat', Con_ToggleChat_f);
   Cmd_AddCommand('messagemode', Con_MessageMode_f);
@@ -649,7 +653,9 @@ begin
   SCR_AddDirtyPoint(0, 0);
   SCR_AddDirtyPoint(viddef.width - 1, lines - 1);
 
-  Com_sprintf(VersionStr, sizeof(VersionStr), 'v%4.2f[delphi]', [VERSION]);
+  {$PUSH}{$WARNINGS OFF}
+  Com_sprintf(VersionStr, sizeof(VersionStr), 'v%4.2f[delphi]', [Double(VERSION)]);
+  {$POP}
   for x := 0 to 12 do
     re.DrawChar(viddef.width - (13 * 8) - 4 + x * 8, lines - 12, Byte(128 + Ord(VersionStr[x])));
 

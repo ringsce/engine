@@ -45,9 +45,8 @@ unit Qmenu;
 interface
 
 uses
-    {$IFDEF LINUX}
-    libc,
-    {$ENDIF}
+    strings,
+    DelphiTypes,
     q_shared;
 
 const
@@ -164,16 +163,23 @@ procedure Menu_DrawStringR2LDark(x, y: integer; string_: pchar);
 implementation
 
 uses
-  {$IFDEF WIN32}
+  {$IFDEF MSWINDOWS}
   q_shwin,
   sys_win,
   vid_dll,
+  {$ELSE}
+  {$IFDEF DARWIN}
+  q_shmac,
+  sys_mac,
+  vid_macos,
   {$ELSE}
   q_shlinux,
   sys_linux,
   vid_so,
   {$ENDIF}
+  {$ENDIF}
   keys,
+  vid_h,
   SysUtils,
   cpas;
 
@@ -759,9 +765,9 @@ begin
   else
   begin
     strcpy(buffer, s^.itemnames^[s^.curvalue]);
-    strchr(buffer, Byte(#10))^ := #0;
+    strchr(buffer, #10)^ := #0;
     Menu_DrawString(RCOLUMN_OFFSET + s^.generic.x + s^.generic.parent.x, s^.generic.y + s^.generic.parent.y, buffer);
-    strcpy(buffer, strchr(s^.itemnames^[s^.curvalue], Byte(#10)) + 1);
+    strcpy(buffer, strchr(s^.itemnames^[s^.curvalue], #10) + 1);
     Menu_DrawString(RCOLUMN_OFFSET + s^.generic.x + s^.generic.parent.x, s^.generic.y + s^.generic.parent.y + 10, buffer);
   end;
 end;

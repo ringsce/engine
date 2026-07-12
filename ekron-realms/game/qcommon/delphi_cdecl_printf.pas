@@ -7,16 +7,15 @@ uses
   q_shared,
   sv_game,
   sv_send,
-  SysUtils // No comma here. The comma will be added conditionally below.
+  SysUtils
   {$IF Defined(WINDOWS)}
-    , vid_dll in '../win32/vid_dll.pas' // Comma added if WINDOWS is defined
+    , vid_dll
   {$ELSEIF Defined(DARWIN)}
-    , vid_so in '../mac/vid_macos.pas'    // Comma added if DARWIN is defined
+    , vid_macos
   {$ELSEIF Defined(UNIX)}
-    , vid_so in '../unix/vid_so.pas' // Assuming a common 'unix' subdir. Adjust path if different.
-                                   // Comma added if UNIX is defined
+    , vid_so
   {$ENDIF}
-  ; // This semicolon now correctly terminates the entire uses clause.
+  ;
 // Forward declarations of actual external print functions (Pascal-style varargs)
 // These are the functions that the assembly/pure-Pascal wrappers will call.
 // Ensure these functions are actually defined in their respective units (vid_dll, sv_game, etc.)
@@ -115,7 +114,7 @@ begin
 end;
 
 // Helper function to format the string by extracting parameters from stack
-function FormatString(AFormat: PChar; AParams: Cardinal): string;
+function FormatString(AFormat: PChar; AParams: PtrUInt): string;
 var
   P, L: Integer;
   S: string;
@@ -149,27 +148,27 @@ begin
               MutableFormat[P] := 'd';
 
             // Format the segment. Copy needs 1-based indexing for string.
-            S := S + Format(Copy(string(@MutableFormat[0]), P + 1, L), [Integer(Pointer(AParams)^)]);
+            S := S + Format(Copy(string(@MutableFormat[0]), P + 1, L), [PInteger(Pointer(AParams))^]);
             Inc(AParams, SizeOf(Integer)); // Advance pointer on stack
           end;
         2: // Unsigned decimal (u)
           begin
-            S := S + Format(Copy(string(@MutableFormat[0]), P + 1, L), [Cardinal(Pointer(AParams)^)]);
+            S := S + Format(Copy(string(@MutableFormat[0]), P + 1, L), [PCardinal(Pointer(AParams))^]);
             Inc(AParams, SizeOf(Cardinal));
           end;
         3: // Floating point (e, f, g, n, m)
           begin
-            S := S + Format(Copy(string(@MutableFormat[0]), P + 1, L), [Double(Pointer(AParams)^)]);
+            S := S + Format(Copy(string(@MutableFormat[0]), P + 1, L), [PDouble(Pointer(AParams))^]);
             Inc(AParams, SizeOf(Double));
           end;
         4: // Pointer (p)
           begin
-            S := S + Format(Copy(string(@MutableFormat[0]), P + 1, L), [Cardinal(Pointer(AParams)^)]);
-            Inc(AParams, SizeOf(Cardinal)); // Pointers are usually 4 bytes (Cardinal/LongWord) on 32-bit
+            S := S + Format(Copy(string(@MutableFormat[0]), P + 1, L), [PtrUInt(PPtrUInt(Pointer(AParams))^)]);
+            Inc(AParams, SizeOf(PtrUInt));
           end;
         5: // String (s)
           begin
-            S := S + Format(Copy(string(@MutableFormat[0]), P + 1, L), [string(PChar(Pointer(AParams)^))]);
+            S := S + Format(Copy(string(@MutableFormat[0]), P + 1, L), [string(PPChar(Pointer(AParams))^)]);
             Inc(AParams, SizeOf(Pointer)); // PChar is usually 4 bytes (Pointer) on 32-bit
           end;
       end;
@@ -186,7 +185,7 @@ end;
 // --- Helper procedures to bridge C-cdecl varargs to Pascal FormatString ---
 
 // Handles functions with 0 fixed parameters before varargs
-procedure Proc_ZeroParamAndString(ARoutine: Integer; AFormat: PChar; AParams: Cardinal); cdecl;
+procedure Proc_ZeroParamAndString(ARoutine: Integer; AFormat: PChar; AParams: PtrUInt); cdecl;
 var
   S: string;
 begin
@@ -199,7 +198,7 @@ begin
 end;
 
 // Handles functions with 1 fixed parameter (APrint_Level) before varargs
-procedure Proc_OneParamAndString(ARoutine: Integer; APrint_Level: Cardinal; AFormat: PChar; AParams: Cardinal); cdecl;
+procedure Proc_OneParamAndString(ARoutine: Integer; APrint_Level: PtrUInt; AFormat: PChar; AParams: PtrUInt); cdecl;
 var
   S: string;
 begin
@@ -215,13 +214,13 @@ begin
 end;
 
 // Handles functions with 2 fixed parameters (Param1, APrint_Level) before varargs
-procedure Proc_TwoParamAndString(ARoutine: Integer; Param1: Cardinal; APrint_Level: Cardinal; AFormat: PChar; AParams: Cardinal); cdecl;
+procedure Proc_TwoParamAndString(ARoutine: Integer; Param1: PtrUInt; APrint_Level: PtrUInt; AFormat: PChar; AParams: PtrUInt); cdecl;
 var
   S: string;
 begin
   S := FormatString(AFormat, AParams);
   case ARoutine of
-    1: PF_cprintf(Pointer(Param1), APrint_level, '%s', [S]); // Calls a Pascal PF_cprintf
+    1: PF_cprintf(Pointer(PtrUInt(Param1)), APrint_level, '%s', [S]); // Calls a Pascal PF_cprintf
   else
     // Handle unknown routine ID or log an error
   end;
@@ -299,7 +298,7 @@ end;
 {$ELSE}
 // Portable Pascal fallback for non-x86 architectures
 begin
-  Proc_TwoParamAndString(1, Cardinal(ent), Cardinal(level), fmt,
+  Proc_TwoParamAndString(1, PtrUInt(ent), PtrUInt(level), fmt,
     PtrUInt(@fmt) + SizeOf(Pointer));
 end;
 {$ENDIF}
@@ -336,7 +335,7 @@ end;
 {$ELSE}
 // Portable Pascal fallback for non-x86 architectures
 begin
-  Proc_OneParamAndString(4, Cardinal(ent), fmt,
+  Proc_OneParamAndString(4, PtrUInt(ent), fmt,
     PtrUInt(@fmt) + SizeOf(Pointer));
 end;
 {$ENDIF}
@@ -373,7 +372,7 @@ end;
 {$ELSE}
 // Portable Pascal fallback for non-x86 architectures
 begin
-  Proc_OneParamAndString(3, Cardinal(Level), AFormat,
+  Proc_OneParamAndString(3, PtrUInt(Level), AFormat,
     PtrUInt(@AFormat) + SizeOf(Pointer));
 end;
 {$ENDIF}
@@ -410,7 +409,7 @@ end;
 {$ELSE}
 // Portable Pascal fallback for non-x86 architectures
 begin
-  Proc_OneParamAndString(1, Cardinal(APrint_Level), AFormat,
+  Proc_OneParamAndString(1, PtrUInt(APrint_Level), AFormat,
     PtrUInt(@AFormat) + SizeOf(Pointer));
 end;
 {$ENDIF}
@@ -447,7 +446,7 @@ end;
 {$ELSE}
 // Portable Pascal fallback for non-x86 architectures
 begin
-  Proc_OneParamAndString(2, Cardinal(AError_Level), AFormat,
+  Proc_OneParamAndString(2, PtrUInt(AError_Level), AFormat,
     PtrUInt(@AFormat) + SizeOf(Pointer));
 end;
 {$ENDIF}

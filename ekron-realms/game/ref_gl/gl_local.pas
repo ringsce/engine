@@ -32,7 +32,8 @@ interface
 uses
   SysUtils,
   DelphiTypes,
-  OpenGL,
+  GL,
+  GLext,
   ref,
   q_shared,
   gl_local_add,
@@ -148,7 +149,7 @@ const
   GL_RENDERER_SGI	  = $00F00000;
 
   GL_RENDERER_MCD	  = $01000000;
-  GL_RENDERER_OTHER	  = $80000000;
+  GL_RENDERER_OTHER	  = Integer($80000000);
 
 type
   glconfig_t = record

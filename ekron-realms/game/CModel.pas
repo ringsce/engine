@@ -31,7 +31,7 @@
 {----------------------------------------------------------------------------}
 // cmodel.c -- model loading
 
-{$IFDEF WIN32}
+{$IFDEF MSWINDOWS}
 {$INCLUDE ..\Jedi.inc}
 {$ELSE}
 {$INCLUDE ../Jedi.inc}
@@ -48,7 +48,7 @@ interface
 uses
   DelphiTypes,
   qfiles,
-  {$IFDEF WIN32}
+  {$IFDEF MSWINDOWS}
   Windows,
   {$ENDIF}
   q_shared,

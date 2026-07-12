@@ -57,48 +57,8 @@ uses
   snd_dma,
   snd_loc;
 
-{──────────── renderer entry point ──────────}
-{$IF defined(MSWINDOWS)}
-const
-  RENDERER_LIB = 'ref_gl.dll';      // or 'ref_soft.dll'
-{$ELSEIF defined(LINUX)}
-const
-  RENDERER_LIB = 'ref_gl.so';
-{$ELSEIF defined(DARWIN)}
-const
-  RENDERER_LIB = 'ref_gl.dylib';
-{$ELSE}
-const
-  RENDERER_LIB = 'ref_gl.so';       // sensible fallback
-{$ENDIF}
-
-type
-  refimport_t = record … end;       // (declare fully elsewhere)
-  refexport_t = record
-    RegisterModel : function(const name:PChar):Pointer; cdecl;
-    RegisterPic   : function(const name:PChar):Pointer; cdecl;
-    { … other callbacks … }
-  end;
-
-function GetRefAPI(const ri: refimport_t): refexport_t; cdecl;
-  external RENDERER_LIB;
-
-var
-  re : refexport_t;   // global renderer interface
-
-
 type
   ExpType_t = (ex_free, ex_explosion, ex_misc, ex_flash, ex_mflash, ex_poly, ex_poly2);
-
-  // these two records MUST match the C structs in ref.h
-  refimport_t  = record
-    // ...fill in if you need import callbacks...
-  end;
-  refexport_t  = record
-    RegisterModel   : function (const name: PChar): Pointer; cdecl;
-    RegisterPic     : function (const name: PChar): Pointer; cdecl;
-    // ... all the other function pointers ...
-  end;
 
   explosion_p = ^explosion_t;
   explosion_t = record
@@ -117,7 +77,6 @@ const
 
 var
   cl_explosions: array[0..MAX_EXPLOSIONS - 1] of explosion_t;
-  re: refexport_t; // or whatever type your rendering export is
 
 
 const
@@ -190,6 +149,7 @@ procedure CL_ParseTEnt;
 implementation
 
 uses
+  CVar,
   net_chan,
   cl_fx,
   cl_view,
@@ -253,8 +213,6 @@ CL_RegisterTEntModels
 
 procedure CL_RegisterTEntModels;
 begin
-  re := GetRefAPI();
-
   cl_mod_explode := re.RegisterModel('models/objects/explode/tris.md2');
   cl_mod_smoke := re.RegisterModel('models/objects/smoke/tris.md2');
   cl_mod_flash := re.RegisterModel('models/objects/flash/tris.md2');
@@ -298,7 +256,7 @@ CL_ClearTEnts
 procedure CL_ClearTEnts;
 begin
   // it's possible to eliminate the def and use only the memset instruction ..by FAB
-  {$IFDEF WIN32}
+  {$IFDEF MSWINDOWS}
   ZeroMemory(@cl_beams, sizeof(cl_beams));
   ZeroMemory(@cl_explosions, sizeof(cl_explosions));
   ZeroMemory(@cl_lasers, sizeof(cl_lasers));
@@ -309,7 +267,7 @@ begin
   {$ENDIF}
 
   //ROGUE
-  {$IFDEF WIN32}
+  {$IFDEF MSWINDOWS}
   ZeroMemory(@cl_playerbeams, sizeof(cl_playerbeams));
   ZeroMemory(@cl_sustains, sizeof(cl_sustains));
   {$ELSE}
@@ -451,7 +409,7 @@ begin
     end;
     Inc(b);
   end;
-  Com_Printf('beam list overflow!'#10);
+  Com_Printf('beam list overflow!'#10, []);
   Result := ent;
 end;
 
@@ -505,7 +463,7 @@ begin
     end;
     Inc(b);
   end;
-  Com_Printf('beam list overflow!'#10);
+  Com_Printf('beam list overflow!'#10, []);
   Result := ent;
 end;
 
@@ -577,7 +535,7 @@ begin
     end;
     Inc(b);
   end;
-  Com_Printf('beam list overflow!'#10);
+  Com_Printf('beam list overflow!'#10, []);
   result := ent;
 end;
 //rogue
@@ -639,7 +597,7 @@ begin
     end;
     Inc(b);
   end;
-  Com_Printf('beam list overflow!'#10);
+  Com_Printf('beam list overflow!'#10, []);
   result := srcEnt;
 end;
 
@@ -1065,7 +1023,7 @@ begin
         CL_BFGExplosionParticles(pos);
       end;
 
-    TE_BFG_LASER: CL_ParseLaser($D0D1D2D3);
+    TE_BFG_LASER: CL_ParseLaser(Integer(Cardinal($D0D1D2D3)));
 
     TE_BUBBLETRAIL:
       begin
@@ -1764,6 +1722,8 @@ begin
           ent^.skinnum := 0;
           ent^.flags := ent^.flags or RF_TRANSLUCENT;
         end;
+    else
+      ; // other explosion types are no-ops
     end;
 
     if (ex.type_ = ex_free) then

@@ -6,11 +6,10 @@ unit CVar;
 
 interface
 uses
-  {$IFDEF WIN32}
+  {$IFDEF MSWINDOWS}
   Windows,
   {$ENDIF}
   SysUtils, // For StrComp, StrLen, StrAlloc, StrCopy, Assigned, FillChar (instead of FillByte sometimes)
-  Strings,  // For StrNew (used in CopyString)
   // Memory,   // Z_Malloc, Z_Free - external declarations are usually fine, but if they are functions, this unit helps.
   // Assuming these provide necessary types/functions, but ensure they don't redefine cvar_p/Tcvar_t
   Q_Shared in '../game/Q_Shared.pas',
@@ -22,21 +21,12 @@ uses
 // I'm defining it here to make CVar.pas self-contained for compilation purposes,
 // but ideally, this should live in Q_Shared or q_shared_add if it's truly a shared type.
 type
-  // Define the pointer type first, referring to the (yet-to-be-defined) record
-  cvar_p = ^Tcvar_t;
-  qboolean = Boolean;
-
-
-  // Now, fully define the record type. This is what 'cvar_t' refers to.
-  Tcvar_t = record
-    name: PChar;
-    string_: PChar;
-    latched_string: PChar; // For CVAR_LATCH vars
-    flags: Integer;
-    modified: Boolean;    // set each time the cvar is changed
-    value: Single;
-    next: cvar_p;         // This is now valid because cvar_p is known
-  end;
+  // Alias to the canonical cvar_p/cvar_t defined in q_shared_add, so that
+  // cvar_p values returned from this unit are interchangeable with the
+  // cvar_p type used by q_shared/q_shared_add and the rest of the codebase.
+  cvar_p = q_shared_add.cvar_p;
+  Tcvar_t = q_shared_add.cvar_t;
+  qboolean = q_shared_add.qboolean;
 
   // Define pcchar for consistency
   pcchar = PChar; // PChar is generally the correct type for C-style strings
@@ -66,18 +56,27 @@ procedure Z_Free(ptr: Pointer); cdecl; external;
 // If it's internal, keep the implementation below and remove 'external'.
 // function CopyString(str: PChar): PChar; cdecl; external;
 
-function atof(p: pcchar): Single; cdecl; external; // Quake2 atof
+function atof(p: pcchar): Single; cdecl;
 
 // file system
 procedure FS_SetGamedir(dir: PChar); cdecl; external;
 procedure FS_ExecAutoexec; cdecl; external;
 
-// console
-procedure Com_Printf(const fmt: pcchar; args: array of const); cdecl; external; // Added overload for safety
+// console — no-args via C export, with-args via Pascal symbol (preserves x1/x2 on aarch64)
+procedure Com_Printf(const fmt: pcchar); overload; cdecl; external;
+{$IFDEF DARWIN}
+procedure Com_Printf(const fmt: pcchar; const args: array of const); overload; external name '_Com_Printf_va';
+{$ELSE}
+procedure Com_Printf(const fmt: pcchar; const args: array of const); overload; external name 'Com_Printf_va';
+{$ENDIF}
 function Com_ServerState: Integer; cdecl; external;
 function Cmd_Argc: Integer; cdecl; external;
 function Cmd_Argv(index: Integer): pcchar; cdecl; external;
-procedure Com_sprintf(Dest: PChar; DestSize: Integer; const Fmt: PChar; const Args: array of const); cdecl; external; // Added as it's used
+{$IFDEF DARWIN}
+procedure Com_sprintf(Dest: PChar; DestSize: Integer; const Fmt: PChar; const Args: array of const); external name '_Com_sprintf_va';
+{$ELSE}
+procedure Com_sprintf(Dest: PChar; DestSize: Integer; const Fmt: PChar; const Args: array of const); external name 'Com_sprintf_va';
+{$ENDIF}
 procedure Info_SetValueForKey(info: PChar; key: PChar; value: PChar); cdecl; external; // Added as it's used
 
 // external command registration (used by Cvar_Init)
@@ -86,15 +85,14 @@ procedure Cmd_AddCommand(name: PChar; func: TCmdFunction); cdecl; external; // A
 // --- helpers implemented inside this unit ---------------------------
 function Cvar_InfoValidate(p: pcchar): qboolean; // Changed return type to qboolean
 function Cvar_FindVar(p: pcchar): cvar_p;
-function Cvar_Get(var_name, var_value: pcchar; flags: Integer): cvar_p;
+function Cvar_Get(var_name, var_value: pcchar; flags: Integer): cvar_p; cdecl;
 function Cvar_Set(var_name, value: PChar): cvar_p; cdecl;
 function Cvar_ForceSet(var_name, value: PChar): cvar_p; cdecl;
 function Cvar_FullSet(var_name, value: PChar; flags: Integer): cvar_p; cdecl;
 procedure Cvar_SetValue(var_name: PChar; value: Single); cdecl;
 function Cvar_VariableValue(var_name: PChar): Single; cdecl;
-(*function Cvar_VariableString(var_name: PChar): PChar; cdecl;
+function Cvar_VariableString(var_name: PChar): PChar; cdecl;
 function Cvar_CompleteVariable(partial: PChar): PChar; cdecl;
-*)
 procedure Cvar_GetLatchedVars; cdecl;
 function Cvar_Command: qboolean; cdecl;
 procedure Cvar_WriteVariables(path: PChar); cdecl;
@@ -109,10 +107,31 @@ var
 
 implementation // THIS IS THE ONLY IMPLEMENTATION KEYWORD
 
-{ --- Internal CopyString implementation --- }
-function CopyString(const S: pcchar): pcchar;
+function atof(p: pcchar): Single; cdecl;
+var code: Integer;
 begin
-  Result := StrNew(S); // StrNew allocates new memory and copies the string
+  Val(string(p), Result, code);
+  if code <> 0 then Result := 0;
+end;
+
+{ --- Internal CopyString implementation ---
+  Must allocate via Z_Malloc, not GetMem/StrNew: callers (Cvar_Set2,
+  Cvar_FullSet, Cvar_Get's own overwrite path, etc.) free the result with
+  Z_Free, which expects every block to carry Z_Malloc's zhead_t header -
+  freeing a GetMem/StrNew block through it reads garbage as that header and
+  fails the magic-number check ("Z_Free: bad magic"). }
+function CopyString(const S: pcchar): pcchar;
+var
+  len: SizeInt;
+begin
+  if (S = nil) then
+    len := 0
+  else
+    len := StrLen(S);
+  Result := Z_Malloc(len + 1);
+  if (len > 0) then
+    Move(S^, Result^, len);
+  Result[len] := #0;
 end;
 
 (*
@@ -184,7 +203,7 @@ If the variable already exists, the value will not be set
 The flags will be or'ed in if the variable exists.
 ============
 *)
-function Cvar_Get(var_name, var_value: pcchar; flags: Integer): cvar_p;
+function Cvar_Get(var_name, var_value: pcchar; flags: Integer): cvar_p; cdecl;
 var
   var_: cvar_p;
 begin
@@ -194,7 +213,7 @@ begin
   begin
     if not Cvar_InfoValidate(var_name) then
     begin
-      Com_Printf('invalid info cvar name'#10, []); // Pass empty array for []
+      Com_Printf('invalid info cvar name'#10);
       Exit;
     end;
   end;
@@ -458,6 +477,22 @@ begin
 end;
 
 (*
+========
+Cvar_VariableString
+========
+*)
+function Cvar_VariableString(var_name: PChar): PChar; cdecl;
+var
+  var_: cvar_p;
+begin
+  var_ := Cvar_FindVar(var_name);
+  if Assigned(var_) then
+    Result := var_.string_
+  else
+    Result := '';
+end;
+
+(*
 ============
 Cvar_Command
 
@@ -622,6 +657,27 @@ procedure Cvar_Init;
 begin
   Cmd_AddCommand('set', @Cvar_Set_f);
   Cmd_AddCommand('cvarlist', @Cvar_List_f);
+end;
+
+function Cvar_CompleteVariable(partial: PChar): PChar; cdecl;
+var
+  cvar: cvar_p;
+  len: Integer;
+begin
+  Result := nil;
+  if (partial = nil) or (partial[0] = #0) then
+    Exit;
+  len := strlen(partial);
+  cvar := cvar_vars;
+  while cvar <> nil do
+  begin
+    if strncmp(partial, cvar^.name, len) = 0 then
+    begin
+      Result := cvar^.name;
+      Exit;
+    end;
+    cvar := cvar^.next;
+  end;
 end;
 
 end. // End of unit

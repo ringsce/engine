@@ -6,7 +6,7 @@ echo "========================================"
 
 PROJECT_DIR="/Users/pedro/Projects/ekron_ccg/projects"
 PROJECT_NAME="ccg"
-APP_NAME="Blackjack"
+APP_NAME="CCG"
 
 cd "$PROJECT_DIR"
 
@@ -54,6 +54,7 @@ echo "Compiling executable..."
   -kAppKit \
   -dLCL \
   -dLCLcocoa \
+  -dNO_SDL_RENDERER \
   -Fu"$PROJECT_DIR" \
   -Fu/Applications/lazarus/lcl/units/aarch64-darwin/cocoa \
   -Fu/Applications/lazarus/lcl/units/aarch64-darwin \
@@ -97,7 +98,7 @@ cat > "$APP_NAME.app/Contents/Info.plist" << EOF
     <key>CFBundleExecutable</key>
     <string>$APP_NAME</string>
     <key>CFBundleIdentifier</key>
-    <string>com.ekron.blackjack</string>
+    <string>com.ekron.ccg</string>
     <key>CFBundleName</key>
     <string>$APP_NAME</string>
     <key>CFBundlePackageType</key>

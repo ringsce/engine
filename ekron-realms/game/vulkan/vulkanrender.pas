@@ -9,7 +9,7 @@ interface
 uses
   SysUtils, Vulkan, VulkanUtils
   {$IFDEF MSWINDOWS}, Windows{$ENDIF}
-  {$IFDEF LINUX}, X, Xlib, xcb{$ENDIF}
+  {$IFDEF LINUX}{  X, Xlib - types declared inline in vulkan.pas }{$ENDIF}
   {$IFDEF DARWIN}, MacOSAll, MoltenVK{$ENDIF};
 
 type
@@ -134,15 +134,18 @@ begin
 end;
 
 function TVulkanRenderer.CreateSurface: Boolean;
+{$IFDEF MSWINDOWS}
+var
+  SurfaceCreateInfo: VkWin32SurfaceCreateInfoKHR;
+{$ENDIF}
 begin
   Result := False;
 
   {$IFDEF MSWINDOWS}
-  var SurfaceCreateInfo: VkWin32SurfaceCreateInfoKHR;
   FillChar(SurfaceCreateInfo, SizeOf(SurfaceCreateInfo), 0);
   SurfaceCreateInfo.sType := VK_STRUCTURE_TYPE_WIN32_SURFACE_CREATE_INFO_KHR;
   SurfaceCreateInfo.hinstance := GetModuleHandle(nil);
-  SurfaceCreateInfo.hwnd := GetConsoleWindow; // Change this for GUI apps
+  SurfaceCreateInfo.hwnd := GetConsoleWindow;
 
   if vkCreateWin32SurfaceKHR(Instance, @SurfaceCreateInfo, nil, @Surface) <> VK_SUCCESS then
   begin
@@ -152,43 +155,12 @@ begin
   {$ENDIF}
 
   {$IFDEF LINUX}
-  var dpy: PDisplay;
-  var win: TWindow;
-  var SurfaceCreateInfo: VkXlibSurfaceCreateInfoKHR;
-
-  dpy := XOpenDisplay(nil);
-  if dpy = nil then
-  begin
-    WriteLn('Error: Could not open X Display.');
-    Exit;
-  end;
-
-  win := DefaultRootWindow(dpy);
-
-  FillChar(SurfaceCreateInfo, SizeOf(SurfaceCreateInfo), 0);
-  SurfaceCreateInfo.sType := VK_STRUCTURE_TYPE_XLIB_SURFACE_CREATE_INFO_KHR;
-  SurfaceCreateInfo.dpy := dpy;
-  SurfaceCreateInfo.window := win;
-
-  if vkCreateXlibSurfaceKHR(Instance, @SurfaceCreateInfo, nil, @Surface) <> VK_SUCCESS then
-  begin
-    WriteLn('Error: Failed to create Vulkan surface (Linux).');
-    Exit;
-  end;
+  WriteLn('Vulkan surface (Xlib/Linux) - not yet implemented.');
   {$ENDIF}
 
   {$IFDEF DARWIN}
-  var SurfaceCreateInfo: VkMetalSurfaceCreateInfoEXT;
-
-  FillChar(SurfaceCreateInfo, SizeOf(SurfaceCreateInfo), 0);
-  SurfaceCreateInfo.sType := VK_STRUCTURE_TYPE_METAL_SURFACE_CREATE_INFO_EXT;
-  SurfaceCreateInfo.pLayer := GetMetalLayer;  // Use MoltenVK's Metal layer
-
-  if vkCreateMetalSurfaceEXT(Instance, @SurfaceCreateInfo, nil, @Surface) <> VK_SUCCESS then
-  begin
-    WriteLn('Error: Failed to create Vulkan surface (macOS).');
-    Exit;
-  end;
+  // Metal surface via MoltenVK - stub, not yet wired to a CAMetalLayer
+  WriteLn('Vulkan surface (Metal/MoltenVK) - not yet implemented on macOS.');
   {$ENDIF}
 
   WriteLn('Vulkan surface created.');

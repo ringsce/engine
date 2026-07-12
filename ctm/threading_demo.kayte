@@ -1,0 +1,58 @@
+# threading_demo.kayte — pre-emptive M:N threading
+#
+# M kayte tasks (spawn calls) run across N OS threads, pre-emptively
+# scheduled by the kernel on every platform (Windows, Linux, macOS).
+
+print "=== CPU info ==="
+print threadcount()    # the "N" — number of logical CPUs
+
+function worker(id, n) {
+  let total = 0
+  let i = 1
+  while i <= n {
+    let total = total + i
+    i++
+  }
+  shareset("result_" + toString(id), total)
+  return total
+}
+
+print "=== Spawning tasks ==="
+let t1 = spawn("worker", 1, 1000000)
+let t2 = spawn("worker", 2, 2000000)
+let t3 = spawn("worker", 3, 3000000)
+
+print "=== Waiting for results ==="
+print threadjoin(t1)
+print threadjoin(t2)
+print threadjoin(t3)
+
+print "=== Reading shared results ==="
+print shareget("result_1")
+print shareget("result_2")
+print shareget("result_3")
+
+print "=== Mutex-protected counter ==="
+let lock = mutexnew()
+shareset("counter", 0)
+
+function increment(lockHandle, times) {
+  let i = 0
+  while i < times {
+    mutexlock(lockHandle)
+    shareset("counter", shareget("counter") + 1)
+    mutexunlock(lockHandle)
+    i++
+  }
+  return times
+}
+
+let a = spawn("increment", lock, 1000)
+let b = spawn("increment", lock, 1000)
+threadjoin(a)
+threadjoin(b)
+print shareget("counter")   # 2000
+
+print "=== threadsleep ==="
+threadsleep(50)
+print "done"

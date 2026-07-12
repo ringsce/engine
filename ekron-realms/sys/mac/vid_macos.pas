@@ -106,9 +106,6 @@ const
     (description: 'Mode 10: 2048x1536'; width: 2048; height: 1536; mode: 10)
   );
 
-  procedure S_Activate(fActive: Boolean);
-
-
 var
   // Structure containing functions exported from refresh DLL
   re: refexport_t; // 're' is declared here. Ensure refexport_t is visible from 'ref' unit.
@@ -129,6 +126,7 @@ const
 implementation
 
 uses
+  dynlibs,
   cl_main,
   Cmd,
   Files,
@@ -148,14 +146,20 @@ var
   // in refimport_t.
   // Removed cdecl from the procedure declaration itself. The 'cdecl' is on the function pointer type
   // (e.g., in refimport_t) that will point to this procedure.
-  procedure VID_Printf_cdecl(print_level: Integer; fmt: PChar; args: array of const);
+  procedure VID_Printf_cdecl(print_level: Integer; fmt: PChar); cdecl;
   begin
-    VID_Printf(print_level, fmt, args);
+    VID_Printf(print_level, fmt, []);
   end;
 
-  procedure VID_Error_cdecl(err_level: integer; fmt: PChar; args: array of const);
+  procedure VID_Error_cdecl(err_level: integer; fmt: PChar); cdecl;
   begin
-    VID_Error(err_level, fmt, args);
+    VID_Error(err_level, fmt, []);
+  end;
+
+  // Stub for the refresh DLL's menu-init callback; no renderer plugin is
+  // currently loaded, so this is never invoked.
+  procedure VID_MenuInit_cdecl; cdecl;
+  begin
   end;
 
 procedure VID_Printf(print_level: Integer; fmt: PChar; args: array of const);
@@ -248,6 +252,11 @@ begin
   Result := True;
 end;
 
+// No sound backend implements S_Activate on this platform; no-op.
+procedure S_Activate(fActive: Boolean);
+begin
+end;
+
 procedure AppActivate(fActive, minimize: Boolean); cdecl;
 begin
   Minimized := minimize;
@@ -262,7 +271,6 @@ begin
     SDL_SetRelativeMouseMode(SDL_FALSE);
     IN_Activate(False); // Assuming IN_Activate exists in an input unit.
     S_Activate(False);
-    // CDAudio_Activate(False); // Explicitly commented out.
   end
   else
   begin
@@ -270,7 +278,6 @@ begin
     SDL_SetRelativeMouseMode(SDL_TRUE);
     IN_Activate(True); // Assuming IN_Activate exists in an input unit.
     S_Activate(True);
-    // CDAudio_Activate(True); // Explicitly commented out.
   end;
 end;
 
@@ -282,7 +289,7 @@ begin
   end
   else
   begin
-    Com_Printf(PRINT_ALERT, 'VID_UpdateWindowPosAndSize called before SDL window is created.');
+    Com_Printf('VID_UpdateWindowPosAndSize called before SDL window is created.'#10, []);
   end;
 end;
 
@@ -313,7 +320,7 @@ procedure VID_FreeReflib;
 begin
   if (reflib_library <> 0) then
   begin
-    SysUtils.UnloadPackage(reflib_library);
+    dynlibs.UnloadLibrary(reflib_library);
   end;
 
   FillChar(re, SizeOf(re), 0);
@@ -321,10 +328,69 @@ begin
   reflib_active := False;
 end;
 
+// ---- Built-in null/stub renderer ----
+// Allows VID_Init to succeed on macOS when no renderer DLL is present.
+// All drawing calls are no-ops; Init returns 0 (success).
+function  NullR_Init(hinstance: cardinal; wndproc: pointer): Integer; cdecl; begin Result := 0; end;
+procedure NullR_Shutdown; cdecl; begin end;
+procedure NullR_BeginRegistration(map: PChar); cdecl; begin end;
+function  NullR_RegisterModel(name: PChar): Pointer; cdecl; begin Result := nil; end;
+function  NullR_RegisterSkin(name: PChar): Pointer; cdecl; begin Result := nil; end;
+function  NullR_RegisterPic(name: PChar): Pointer; cdecl; begin Result := nil; end;
+procedure NullR_SetSky(name: PChar; rotate: single; axis: vec3_p); cdecl; begin end;
+procedure NullR_EndRegistration; cdecl; begin end;
+procedure NullR_RenderFrame(fd: refdef_p); cdecl; begin end;
+procedure NullR_DrawGetPicSize(w, h: PInteger; name: PChar); cdecl; begin if w <> nil then w^ := 0; if h <> nil then h^ := 0; end;
+procedure NullR_DrawPic(x, y: Integer; name: PChar); cdecl; begin end;
+procedure NullR_DrawStretchPic(x, y, w, h: Integer; name: PChar); cdecl; begin end;
+procedure NullR_DrawChar(x, y, c: Integer); cdecl; begin end;
+procedure NullR_DrawTileClear(x, y, w, h: Integer; name: PChar); cdecl; begin end;
+procedure NullR_DrawFill(x, y, w, h, c: Integer); cdecl; begin end;
+procedure NullR_DrawFadeScreen; cdecl; begin end;
+procedure NullR_DrawStretchRaw(x, y, w, h, cols, rows: Integer; data: PByte); cdecl; begin end;
+procedure NullR_CinematicSetPalette(palette: PByte); cdecl; begin end;
+procedure NullR_BeginFrame(camera_separation: Single); cdecl; begin end;
+procedure NullR_EndFrame; cdecl; begin end;
+procedure NullR_AppActivate(activate: qboolean); cdecl; begin end;
+
+procedure VID_UseNullRenderer;
+begin
+  FillChar(re, SizeOf(re), 0);
+  re.api_version     := 3; // standard Quake 2 API version
+  re.Init            := @NullR_Init;
+  re.Shutdown        := @NullR_Shutdown;
+  re.BeginRegistration := @NullR_BeginRegistration;
+  re.RegisterModel   := @NullR_RegisterModel;
+  re.RegisterSkin    := @NullR_RegisterSkin;
+  re.RegisterPic     := @NullR_RegisterPic;
+  re.SetSky          := @NullR_SetSky;
+  re.EndRegistration := @NullR_EndRegistration;
+  re.RenderFrame     := @NullR_RenderFrame;
+  re.DrawGetPicSize  := @NullR_DrawGetPicSize;
+  re.DrawPic         := @NullR_DrawPic;
+  re.DrawStretchPic  := @NullR_DrawStretchPic;
+  re.DrawChar        := @NullR_DrawChar;
+  re.DrawTileClear   := @NullR_DrawTileClear;
+  re.DrawFill        := @NullR_DrawFill;
+  re.DrawFadeScreen  := @NullR_DrawFadeScreen;
+  re.DrawStretchRaw  := @NullR_DrawStretchRaw;
+  re.CinematicSetPalette := @NullR_CinematicSetPalette;
+  re.BeginFrame      := @NullR_BeginFrame;
+  re.EndFrame        := @NullR_EndFrame;
+  re.AppActivate     := @NullR_AppActivate;
+  reflib_active := True;
+  WriteLn('[VID] using built-in null renderer');
+end;
+
 function VID_LoadRefresh(name: PChar): qboolean; cdecl;
 type
   // Define the type for the GetRefAPI function pointer, as expected by the refresh DLL
   TGetRefAPI = function(imp: refimport_t): refexport_t; cdecl;
+  // refimport_t's Con_Printf/Sys_Error fields are cdecl varargs procedural
+  // types; our wrappers are plain cdecl, so cast their addresses via these
+  // matching types when populating ri.
+  TConPrintfProc = procedure(print_level: Integer; str: PChar); cdecl; varargs;
+  TSysErrorProc = procedure(err_level: Integer; str: PChar); cdecl; varargs;
 var
   ri: refimport_t;
   GetRefAPI_Proc: TGetRefAPI;
@@ -337,38 +403,38 @@ begin
 
   Com_Printf('------- Loading %s -------'#10, [name]);
 
-  // Use SysUtils.LoadPackage for cross-platform dynamic library loading
-  reflib_library := SysUtils.LoadPackage(name);
+  // Use dynlibs for cross-platform dynamic library loading
+  reflib_library := dynlibs.LoadLibrary(name);
   if (reflib_library = 0) then
   begin
-    Com_Printf('LoadPackage("%s") failed: %s'#10, [name, SysUtils.SysErrorMessage(SysUtils.GetLastError)]);
+    Com_Printf('LoadLibrary("%s") failed: %s'#10, [name, PChar(SysUtils.SysErrorMessage(SysUtils.GetLastOSError))]);
     Result := False;
     Exit;
   end;
 
   // Populate the refimport_t structure with pointers to our functions
-  ri.Cmd_AddCommand := Cmd_AddCommand;
-  ri.Cmd_RemoveCommand := Cmd_RemoveCommand;
-  ri.Cmd_Argc := Cmd_Argc;
-  ri.Cmd_Argv := Cmd_Argv;
-  ri.Cmd_ExecuteText := Cbuf_ExecuteText;
-  ri.Con_Printf := @VID_Printf_cdecl; // Pass address of wrapper procedure
-  ri.Sys_Error := @VID_Error_cdecl;    // Pass address of wrapper procedure
-  ri.FS_LoadFile := FS_LoadFile;
-  ri.FS_FreeFile := FS_FreeFile;
-  ri.FS_Gamedir := FS_Gamedir;
-  ri.Cvar_Get := Cvar_Get;
-  ri.Cvar_Set := Cvar_Set;
-  ri.Cvar_SetValue := Cvar_SetValue;
-  ri.Vid_GetModeInfo := VID_GetModeInfo;
-  ri.Vid_MenuInit := VID_MenuInit;
-  ri.Vid_NewWindow := VID_NewWindow;
+  ri.Cmd_AddCommand := @Cmd_AddCommand;
+  ri.Cmd_RemoveCommand := @Cmd_RemoveCommand;
+  ri.Cmd_Argc := @Cmd_Argc;
+  ri.Cmd_Argv := @Cmd_Argv;
+  ri.Cmd_ExecuteText := @Cbuf_ExecuteText;
+  ri.Con_Printf := TConPrintfProc(Pointer(@VID_Printf_cdecl)); // Pass address of wrapper procedure
+  ri.Sys_Error := TSysErrorProc(Pointer(@VID_Error_cdecl));    // Pass address of wrapper procedure
+  ri.FS_LoadFile := @FS_LoadFile;
+  ri.FS_FreeFile := @FS_FreeFile;
+  ri.FS_Gamedir := @FS_Gamedir;
+  ri.Cvar_Get := @Cvar_Get;
+  ri.Cvar_Set := @Cvar_Set;
+  ri.Cvar_SetValue := @Cvar_SetValue;
+  ri.Vid_GetModeInfo := @VID_GetModeInfo;
+  ri.Vid_MenuInit := @VID_MenuInit_cdecl;
+  ri.Vid_NewWindow := @VID_NewWindow;
 
-  // Use SysUtils.GetProcAddress for cross-platform procedure address retrieval
-  GetRefAPI_Proc := SysUtils.GetProcAddress(reflib_library, 'GetRefAPI');
+  // Use dynlibs for cross-platform procedure address retrieval
+  GetRefAPI_Proc := TGetRefAPI(dynlibs.GetProcedureAddress(reflib_library, 'GetRefAPI'));
   if not Assigned(GetRefAPI_Proc) then
   begin
-    Com_Error(ERR_FATAL, 'GetProcAddress failed for "GetRefAPI" in %s: %s', [name, SysUtils.SysErrorMessage(SysUtils.GetLastError)]);
+    Com_Error(ERR_FATAL, 'GetProcedureAddress failed for "GetRefAPI" in %s: %s', [name, SysUtils.SysErrorMessage(SysUtils.GetLastOSError)]);
     VID_FreeReflib; // Ensure library is freed on error
     Result := False;
     Exit;
@@ -379,7 +445,7 @@ begin
 
   // Pass the SDL window and OpenGL context (or nil if managed by renderer) to the renderer's Init function.
   // QuakeWindow should be set by the main program (Quake2Main.lpr) before this.
-  if (re.Init(QuakeWindow, nil) = -1) then // nil for GL context if renderer handles it, or if it's a software renderer
+  if (re.Init(LongWord(PtrUInt(QuakeWindow)), nil) = -1) then // nil for GL context if renderer handles it, or if it's a software renderer
   begin
     re.Shutdown;
     VID_FreeReflib;
@@ -427,20 +493,17 @@ begin
     // Use 'dylib' for macOS and 'so' for Linux shared libraries
     {$IFDEF DARWIN}
     Com_sprintf(name, SizeOf(name), 'ref_%s.dylib', [vid_ref^.string_]);
-    {$ELSEIF DEF LINUX}
+    {$ELSE}
     Com_sprintf(name, SizeOf(name), 'ref_%s.so', [vid_ref^.string_]);
     {$ENDIF}
 
     if (not VID_LoadRefresh(name)) then
     begin
-      if (CompareStr(vid_ref^.string_, 'soft') = 0) then
-        Com_Error(ERR_FATAL, 'Couldn''t fall back to software refresh!', []);
-
-      Cvar_Set('vid_ref', 'soft');
-
-      // Drop the console if we fail to load a refresh
-      if (cls.key_dest <> key_console) then
-        Con_ToggleConsole_f;
+      // No external renderer DLL found; use the built-in null renderer so
+      // the engine can continue to initialize (Vulkan will be wired later).
+      VID_UseNullRenderer;
+      // Prevent the modified flag from looping again
+      vid_ref^.modified := False;
     end;
 
     cls.disable_screen := Integer(False);

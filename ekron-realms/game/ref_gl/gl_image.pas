@@ -38,10 +38,12 @@ uses
   gl_local,
   gl_local_add,
   q_shared,
-  OpenGL;
+  GL,
+  GLext,
+  qgl_h;
 
 procedure GL_EnableMultitexture(enable: qboolean);
-procedure GL_TexEnv(mode: TGLenum);
+procedure GL_TexEnv(mode: GLenum);
 procedure GL_Bind(texnum: integer);
 
 procedure GL_TextureMode(_string: PChar);
@@ -59,8 +61,8 @@ procedure GL_SetTexturePalette(palette: PCardinalArray);
 function Draw_GetPalette: integer;
 procedure GL_InitImages;
 procedure GL_ShutdownImages;
-procedure GL_MBind(target: TGLenum; texnum: integer);
-procedure GL_SelectTexture(texture: TGLenum);
+procedure GL_MBind(target: GLenum; texnum: integer);
+procedure GL_SelectTexture(texture: GLenum);
 procedure Scrap_Upload;
 
 var
@@ -85,7 +87,6 @@ uses
   gl_draw,
   gl_rmain,
   gl_model,
-  qgl_win,
   ref;
 
 var
@@ -103,7 +104,7 @@ var
   i: integer;
   temptable: array[0..768 - 1] of byte;
 begin
-  if (@qglColorTableEXT <> nil) and (gl_ext_palettedtexture^.value <> 0) then
+  if (@glColorTableEXT <> nil) and (gl_ext_palettedtexture^.value <> 0) then
   begin
     for i := 0 to 255 do
     begin
@@ -112,7 +113,7 @@ begin
       temptable[i * 3 + 2] := (palette[i] shr 16) and $FF;
     end;
 
-    qglColorTableEXT(GL_SHARED_TEXTURE_PALETTE_EXT,
+    glColorTableEXT(GL_SHARED_TEXTURE_PALETTE_EXT,
       GL_RGB,
       256,
       GL_RGB,
@@ -123,30 +124,30 @@ end;
 
 procedure GL_EnableMultitexture(enable: qboolean);
 begin
-  if (@qglSelectTextureSGIS = nil) and (@qglActiveTextureARB = nil) then
+  if (@qglSelectTextureSGIS = nil) and (@glActiveTextureARB = nil) then
     Exit;
 
   if (enable) then
   begin
     GL_SelectTexture(GL_TEXTURE1);
-    qglEnable(GL_TEXTURE_2D);
+    glEnable(GL_TEXTURE_2D);
     GL_TexEnv(GL_REPLACE);
   end
   else
   begin
     GL_SelectTexture(GL_TEXTURE1);
-    qglDisable(GL_TEXTURE_2D);
+    glDisable(GL_TEXTURE_2D);
     GL_TexEnv(GL_REPLACE);
   end;
   GL_SelectTexture(GL_TEXTURE0);
   GL_TexEnv(GL_REPLACE);
 end;
 
-procedure GL_SelectTexture(texture: TGLenum);
+procedure GL_SelectTexture(texture: GLenum);
 var
   tmu: integer;
 begin
-  if (@qglSelectTextureSGIS = nil) and (@qglActiveTextureARB = nil) then
+  if (@qglSelectTextureSGIS = nil) and (@glActiveTextureARB = nil) then
     exit;
 
   if (texture = GL_TEXTURE0) then
@@ -162,14 +163,14 @@ begin
   if (@qglSelectTextureSGIS <> nil) then
     qglSelectTextureSGIS(texture)
   else
-    if (@qglActiveTextureARB <> nil) then
+    if (@glActiveTextureARB <> nil) then
     begin
-      qglActiveTextureARB(texture);
-      qglClientActiveTextureARB(texture);
+      glActiveTextureARB(texture);
+      glClientActiveTextureARB(texture);
     end;
 end;
 
-procedure GL_TexEnv(mode: TGLenum);
+procedure GL_TexEnv(mode: GLenum);
 {$IFDEF COMPILER6_UP}{$WRITEABLECONST ON}{$ENDIF}
 const
   lastmodes: array[0..1] of integer = (-1, -1);
@@ -177,7 +178,7 @@ const
 begin
   if (mode <> lastmodes[gl_state.currenttmu]) then
   begin
-    qglTexEnvf(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, mode);
+    glTexEnvf(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, mode);
     lastmodes[gl_state.currenttmu] := mode;
   end;
 end;
@@ -190,10 +191,10 @@ begin
   if (gl_state.currenttextures[gl_state.currenttmu] = texnum) then
     Exit;
   gl_state.currenttextures[gl_state.currenttmu] := texnum;
-  qglBindTexture(GL_TEXTURE_2D, texnum);
+  glBindTexture(GL_TEXTURE_2D, texnum);
 end;
 
-procedure GL_MBind(target: TGLenum; texnum: integer);
+procedure GL_MBind(target: GLenum; texnum: integer);
 begin
   GL_SelectTexture(target);
   if (target = GL_TEXTURE0) then
@@ -282,7 +283,7 @@ begin
 
   if (i = NUM_GL_MODES) then
   begin
-    ri.Con_Printf(PRINT_ALL, 'bad filter name'#10, []);
+    ri.Con_Printf(PRINT_ALL, 'bad filter name'#10);
     Exit;
   end;
 
@@ -297,8 +298,8 @@ begin
     if (glt.type_ <> it_pic) and (glt.type_ <> it_sky) then
     begin
       GL_Bind(glt.texnum);
-      qglTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, gl_filter_min);
-      qglTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, gl_filter_max);
+      glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, gl_filter_min);
+      glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, gl_filter_max);
     end;
     Inc(i);
     Inc(glt);
@@ -324,7 +325,7 @@ begin
 
   if (i = NUM_GL_ALPHA_MODES) then
   begin
-    ri.Con_Printf(PRINT_ALL, 'bad alpha texture mode name'#10, []);
+    ri.Con_Printf(PRINT_ALL, 'bad alpha texture mode name'#10);
     Exit;
   end;
 
@@ -350,7 +351,7 @@ begin
 
   if (i = NUM_GL_SOLID_MODES) then
   begin
-    ri.Con_Printf(PRINT_ALL, 'bad solid texture mode name'#10, []);
+    ri.Con_Printf(PRINT_ALL, 'bad solid texture mode name'#10);
     Exit;
   end;
 
@@ -374,7 +375,7 @@ const // Changed to Boolean since integer(true) = -1
 label
   Continue_;
 begin
-  ri.Con_Printf(PRINT_ALL, '------------------'#10, []);
+  ri.Con_Printf(PRINT_ALL, '------------------'#10);
   texels := 0;
 
   i := 0;
@@ -385,21 +386,20 @@ begin
       goto Continue_;
     Inc(texels, image.upload_width * image.upload_height);
     case (image.type_) of
-      it_skin: ri.Con_Printf(PRINT_ALL, 'M', []);
-      it_sprite: ri.Con_Printf(PRINT_ALL, 'S', []);
-      it_wall: ri.Con_Printf(PRINT_ALL, 'W', []);
-      it_pic: ri.Con_Printf(PRINT_ALL, 'P', []);
+      it_skin: ri.Con_Printf(PRINT_ALL, 'M');
+      it_sprite: ri.Con_Printf(PRINT_ALL, 'S');
+      it_wall: ri.Con_Printf(PRINT_ALL, 'W');
+      it_pic: ri.Con_Printf(PRINT_ALL, 'P');
     else
-      ri.Con_Printf(PRINT_ALL, ' ', []);
+      ri.Con_Printf(PRINT_ALL, ' ');
     end;
 
-    ri.Con_Printf(PRINT_ALL, ' %3i %3i %s: %s'#10,
-      image.upload_width, image.upload_height, palstrings[image.paletted], image.name);
+    RI_Printf(PRINT_ALL, ' %3i %3i %s: %s'#10, [image.upload_width, image.upload_height, palstrings[image.paletted], image.name]);
     Continue_:
     Inc(i);
     Inc(image);
   end;
-  ri.Con_Printf(PRINT_ALL, 'Total texel count (not counting mipmaps): %i'#10, [texels]);
+  RI_Printf(PRINT_ALL, 'Total texel count (not counting mipmaps): %i'#10, [texels]);
 end;
 
 {*
@@ -511,7 +511,7 @@ begin
   len := ri.FS_LoadFile(filename, @raw);
   if (raw = nil) then
   begin
-    ri.Con_Printf(PRINT_DEVELOPER, 'Bad pcx file %s'#10, filename);
+    RI_Printf(PRINT_DEVELOPER, 'Bad pcx file %s'#10, [filename]);
     Exit;
   end;
 
@@ -533,7 +533,7 @@ begin
   if (pcx^.manufacturer <> #$0A) or (pcx^.version <> #5) or (pcx^.encoding <> #1) or
     (pcx^.bits_per_pixel <> #8) or (pcx^.xmax >= 640) or (pcx^.ymax >= 480) then
   begin
-    ri.Con_Printf(PRINT_ALL, 'Bad pcx file %s'#10, filename);
+    RI_Printf(PRINT_ALL, 'Bad pcx file %s'#10, [filename]);
     Exit;
   end;
 
@@ -544,7 +544,7 @@ begin
   if (palette <> nil) then
   begin
     palette^ := malloc(768);
-    memcpy(palette^, Pointer(Integer(pcx) + len - 768), 768);
+    memcpy(palette^, Pointer(PtrUInt(pcx) + PtrUInt(len - 768)), 768);
   end;
 
   if (width <> nil) then
@@ -574,12 +574,12 @@ begin
         dec(runLength);
       end;
     end;
-    pix := PByte(Cardinal(pix) + pcx^.xmax + 1);
+    pix := PByte(PtrUInt(pix) + PtrUInt(pcx^.xmax + 1));
   end;
 
-  if (Integer(raw) - Integer(pcx) > len) then
+  if (PtrInt(PtrUInt(raw) - PtrUInt(pcx)) > len) then
   begin
-    ri.Con_Printf(PRINT_DEVELOPER, 'PCX file %s was malformed', filename);
+    RI_Printf(PRINT_DEVELOPER, 'PCX file %s was malformed', [filename]);
     FreeMem(pic^);
     pic^ := nil;
   end;
@@ -634,7 +634,7 @@ begin
   ri.FS_LoadFile(name, @buffer);
   if (buffer = nil) then
   begin
-    ri.Con_Printf(PRINT_DEVELOPER, 'Bad tga file %s'#10, name);
+    RI_Printf(PRINT_DEVELOPER, 'Bad tga file %s'#10, [name]);
     Exit;
   end;
 
@@ -691,7 +691,7 @@ begin
   begin // Uncompressed, RGB images
     for row := rows - 1 downto 0 do
     begin
-      pixbuf := Pointer(Integer(targa_rgba) + row * columns * 4);
+      pixbuf := Pointer(PtrUInt(targa_rgba) + PtrUInt(row * columns * 4));
       column := 0;
       while (column < columns) do
       begin
@@ -743,7 +743,7 @@ begin
       row := rows - 1;
       while (row >= 0) do
       begin
-        pixbuf := Pointer(Integer(targa_rgba) + row * columns * 4);
+        pixbuf := Pointer(PtrUInt(targa_rgba) + PtrUInt(row * columns * 4));
         column := 0;
         while (column < columns) do
         begin
@@ -800,7 +800,7 @@ begin
                   Dec(row)
                 else
                   goto breakOut;
-                pixbuf := Pointer(Integer(targa_rgba) + row * columns * 4);
+                pixbuf := Pointer(PtrUInt(targa_rgba) + PtrUInt(row * columns * 4));
               end;
             end;
           end
@@ -854,7 +854,7 @@ begin
                   dec(row)
                 else
                   goto breakOut;
-                pixbuf := Pointer(Integer(targa_rgba) + row * columns * 4);
+                pixbuf := Pointer(PtrUInt(targa_rgba) + PtrUInt(row * columns * 4));
               end;
             end;
           end;
@@ -998,16 +998,16 @@ begin
 
   for i := 0 to outheight - 1 do
   begin
-    inrow := Pointer(Cardinal(in_) + (inwidth * Trunc((i + 0.25) * inheight / outheight)) * sizeof(Cardinal));
-    inrow2 := Pointer(Cardinal(in_) + (inwidth * Trunc((i + 0.75) * inheight / outheight)) * sizeof(Cardinal));
+    inrow := Pointer(PtrUInt(in_) + (inwidth * Trunc((i + 0.25) * inheight / outheight)) * sizeof(Cardinal));
+    inrow2 := Pointer(PtrUInt(in_) + (inwidth * Trunc((i + 0.75) * inheight / outheight)) * sizeof(Cardinal));
     frac := fracstep shr 1;
     for j := 0 to outwidth - 1 do
     begin
-      pix1 := Pointer(Cardinal(inrow) + p1[j]);
-      pix2 := Pointer(Cardinal(inrow) + p2[j]);
-      pix3 := Pointer(Cardinal(inrow2) + p1[j]);
-      pix4 := Pointer(Cardinal(inrow2) + p2[j]);
-      tmp := Pointer(Cardinal(out_) + j * sizeof(Cardinal));
+      pix1 := Pointer(PtrUInt(inrow) + p1[j]);
+      pix2 := Pointer(PtrUInt(inrow) + p2[j]);
+      pix3 := Pointer(PtrUInt(inrow2) + p1[j]);
+      pix4 := Pointer(PtrUInt(inrow2) + p2[j]);
+      tmp := Pointer(PtrUInt(out_) + j * sizeof(Cardinal));
       tmp[0] := (pix1[0] + pix2[0] + pix3[0] + pix4[0]) shr 2;
       tmp[1] := (pix1[1] + pix2[1] + pix3[1] + pix4[1]) shr 2;
       tmp[2] := (pix1[2] + pix2[2] + pix3[2] + pix4[2]) shr 2;
@@ -1081,10 +1081,10 @@ begin
       out_[2] := (in_[2] + in_[6] + in_[width + 2] + in_[width + 6]) shr 2;
       out_[3] := (in_[3] + in_[7] + in_[width + 3] + in_[width + 7]) shr 2;
       Inc(j, 8);
-      out_ := Pointer(Cardinal(out_) + 4);
-      in_ := Pointer(Cardinal(in_) + 8);
+      out_ := Pointer(PtrUInt(out_) + 4);
+      in_ := Pointer(PtrUInt(in_) + 8);
     end;
-    in_ := Pointer(Cardinal(in_) + width);
+    in_ := Pointer(PtrUInt(in_) + width);
   end;
 end;
 
@@ -1170,7 +1170,7 @@ begin
 
   // scan the texture for any non-255 alpha
   c := width * height;
-  scan := Pointer(Cardinal(data) + 3);
+  scan := Pointer(PtrUInt(data) + 3);
   samples := gl_solid_format;
   for i := 0 to c - 1 do
   begin
@@ -1189,9 +1189,7 @@ begin
       comp := gl_tex_alpha_format
     else
     begin
-      ri.Con_Printf(PRINT_ALL,
-        'Unknown number of texture components %i'#10,
-        samples);
+      RI_Printf(PRINT_ALL, 'Unknown number of texture components %i'#10, [samples]);
       comp := samples;
     end;
 
@@ -1199,12 +1197,12 @@ begin
   if (mipmap)
           gluBuild2DMipmaps (GL_TEXTURE_2D, samples, width, height, GL_RGBA, GL_UNSIGNED_BYTE, trans);
   else if (scaled_width == width && scaled_height == height)
-          qglTexImage2D (GL_TEXTURE_2D, 0, comp, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, trans);
+          glTexImage2D (GL_TEXTURE_2D, 0, comp, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, trans);
   else
   )
           gluScaleImage (GL_RGBA, width, height, GL_UNSIGNED_BYTE, trans,
                   scaled_width, scaled_height, GL_UNSIGNED_BYTE, scaled);
-          qglTexImage2D (GL_TEXTURE_2D, 0, comp, scaled_width, scaled_height, 0, GL_RGBA, GL_UNSIGNED_BYTE, scaled);
+          glTexImage2D (GL_TEXTURE_2D, 0, comp, scaled_width, scaled_height, 0, GL_RGBA, GL_UNSIGNED_BYTE, scaled);
   )
 *}
 
@@ -1212,11 +1210,11 @@ begin
   begin
     if (not mipmap) then
     begin
-      if (Assigned(qglColorTableEXT) and (gl_ext_palettedtexture.value <> 0) and (samples = gl_solid_format)) then
+      if (Assigned(glColorTableEXT) and (gl_ext_palettedtexture.value <> 0) and (samples = gl_solid_format)) then
       begin
         uploaded_paletted := true;
         GL_BuildPalettedTexture(@paletted_texture, PByte(data), scaled_width, scaled_height);
-        qglTexImage2D(GL_TEXTURE_2D,
+        glTexImage2D(GL_TEXTURE_2D,
           0,
           GL_COLOR_INDEX8_EXT,
           scaled_width,
@@ -1227,7 +1225,7 @@ begin
           @paletted_texture);
       end
       else
-        qglTexImage2D(GL_TEXTURE_2D, 0, comp, scaled_width, scaled_height, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
+        glTexImage2D(GL_TEXTURE_2D, 0, comp, scaled_width, scaled_height, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
       goto done;
     end;
     memcpy(@scaled, data, width * height * 4);
@@ -1237,11 +1235,11 @@ begin
 
   GL_LightScaleTexture(@scaled, scaled_width, scaled_height, not mipmap);
 
-  if (Assigned(qglColorTableEXT) and (gl_ext_palettedtexture.Value <> 0) and (samples = gl_solid_format)) then
+  if (Assigned(glColorTableEXT) and (gl_ext_palettedtexture.Value <> 0) and (samples = gl_solid_format)) then
   begin
     uploaded_paletted := true;
     GL_BuildPalettedTexture(@paletted_texture, @scaled, scaled_width, scaled_height);
-    qglTexImage2D(GL_TEXTURE_2D,
+    glTexImage2D(GL_TEXTURE_2D,
       0,
       GL_COLOR_INDEX8_EXT,
       scaled_width,
@@ -1252,7 +1250,7 @@ begin
       @paletted_texture);
   end
   else
-    qglTexImage2D(GL_TEXTURE_2D, 0, comp, scaled_width, scaled_height, 0, GL_RGBA, GL_UNSIGNED_BYTE, @scaled);
+    glTexImage2D(GL_TEXTURE_2D, 0, comp, scaled_width, scaled_height, 0, GL_RGBA, GL_UNSIGNED_BYTE, @scaled);
 
   if (mipmap) then
   begin
@@ -1267,11 +1265,11 @@ begin
       if (scaled_height < 1) then
         scaled_height := 1;
       Inc(miplevel);
-      if (Assigned(qglColorTableEXT) and (gl_ext_palettedtexture.Value <> 0) and (samples = gl_solid_format)) then
+      if (Assigned(glColorTableEXT) and (gl_ext_palettedtexture.Value <> 0) and (samples = gl_solid_format)) then
       begin
         uploaded_paletted := true;
         GL_BuildPalettedTexture(@paletted_texture, @scaled, scaled_width, scaled_height);
-        qglTexImage2D(GL_TEXTURE_2D,
+        glTexImage2D(GL_TEXTURE_2D,
           miplevel,
           GL_COLOR_INDEX8_EXT,
           scaled_width,
@@ -1282,20 +1280,20 @@ begin
           @paletted_texture);
       end
       else
-        qglTexImage2D(GL_TEXTURE_2D, miplevel, comp, scaled_width, scaled_height, 0, GL_RGBA, GL_UNSIGNED_BYTE, @scaled);
+        glTexImage2D(GL_TEXTURE_2D, miplevel, comp, scaled_width, scaled_height, 0, GL_RGBA, GL_UNSIGNED_BYTE, @scaled);
     end;
   end;
   done: ;
 
   if (mipmap) then
   begin
-    qglTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, gl_filter_min);
-    qglTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, gl_filter_max)
+    glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, gl_filter_min);
+    glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, gl_filter_max)
   end
   else
   begin
-    qglTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, gl_filter_max);
-    qglTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, gl_filter_max);
+    glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, gl_filter_max);
+    glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, gl_filter_max);
   end;
 
   Result := (samples = gl_alpha_format);
@@ -1334,10 +1332,10 @@ begin
   if (s > sizeof(trans) / 4) then
     ri.Sys_Error(ERR_DROP, 'GL_Upload8: too large');
 
-  if Assigned(qglColorTableEXT) and
+  if Assigned(glColorTableEXT) and
     (gl_ext_palettedtexture.value <> 0) and (is_sky) then
   begin
-    qglTexImage2D(GL_TEXTURE_2D,
+    glTexImage2D(GL_TEXTURE_2D,
       0,
       GL_COLOR_INDEX8_EXT,
       width,
@@ -1347,8 +1345,8 @@ begin
       GL_UNSIGNED_BYTE,
       data);
 
-    qglTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, gl_filter_max);
-    qglTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, gl_filter_max);
+    glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, gl_filter_max);
+    glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, gl_filter_max);
   end
   else
   begin
@@ -1422,7 +1420,7 @@ begin
   image := @gltextures[i];
 
   if (strlen(name) >= sizeof(image^.name)) then
-    ri.Sys_Error(ERR_DROP, 'Draw_LoadPic: "%s" is too long', name);
+    RI_Error(ERR_DROP, 'Draw_LoadPic: "%s" is too long', [name]);
   strcpy(image^.name, name);
   image^.registration_sequence := registration_sequence;
 
@@ -1462,7 +1460,7 @@ begin
   begin
     nonscrap:
     image.scrap := false;
-    image.texnum := TEXNUM_IMAGES + ((Integer(image) - Integer(@gltextures)) div sizeof(image_t));
+    image.texnum := TEXNUM_IMAGES + Integer((PtrUInt(image) - PtrUInt(@gltextures)) div sizeof(image_t));
     GL_Bind(image^.texnum);
     if (bits = 8) then
       image.has_alpha := GL_Upload8(PByteArray(pic), width, height, ((image.type_ <> it_pic) and (image.type_ <> it_sky)), (image.type_ = it_sky))
@@ -1481,6 +1479,287 @@ begin
 end;
 
 {*
+=========================================================
+
+DDS / BLOCK-COMPRESSED (S3TC DXT1-5 + BC7/BPTC) LOADING
+
+A .dds sibling of a .bsp wall texture (e.g. textures/foo.wal ->
+textures/foo.dds) is used as a drop-in high-resolution replacement when
+present; the .bsp itself keeps referencing the original .wal name, so
+existing maps/texinfo stay untouched. Understood layouts: the classic
+DXT1/DXT3/DXT5 FourCC pixel format (S3TC, aka BC1/BC2/BC3), and the
+DX10-header extension for BC7_UNORM / BC7_UNORM_SRGB - that covers every
+format any modern DDS exporter (texconv, NVTT, compressonator) emits.
+
+=========================================================
+*}
+type
+  ddspixelformat_t = packed record
+    dwSize,
+    dwFlags,
+    dwFourCC,
+    dwRGBBitCount,
+    dwRBitMask,
+    dwGBitMask,
+    dwBBitMask,
+    dwABitMask: Cardinal;
+  end;
+
+  ddsheader_t = packed record
+    dwSize,
+    dwFlags,
+    dwHeight,
+    dwWidth,
+    dwPitchOrLinearSize,
+    dwDepth,
+    dwMipMapCount: Cardinal;
+    dwReserved1: array[0..10] of Cardinal;
+    ddspf: ddspixelformat_t;
+    dwCaps,
+    dwCaps2,
+    dwCaps3,
+    dwCaps4,
+    dwReserved2: Cardinal;
+  end;
+  ddsheader_p = ^ddsheader_t;
+
+  ddsheaderdxt10_t = packed record
+    dxgiFormat,
+    resourceDimension,
+    miscFlag,
+    arraySize,
+    miscFlags2: Cardinal;
+  end;
+  ddsheaderdxt10_p = ^ddsheaderdxt10_t;
+
+const
+  DDS_MAGIC = $20534444;       // 'DDS ' little-endian
+  DDS_FOURCC_DXT1 = $31545844; // 'DXT1' little-endian
+  DDS_FOURCC_DXT3 = $33545844; // 'DXT3' little-endian
+  DDS_FOURCC_DXT5 = $35545844; // 'DXT5' little-endian
+  DDS_FOURCC_DX10 = $30315844; // 'DX10' little-endian
+  DDPF_ALPHAPIXELS = $1;
+  DXGI_FORMAT_BC7_UNORM = 98;
+  DXGI_FORMAT_BC7_UNORM_SRGB = 99;
+
+{*
+================
+GL_LoadDDS
+
+Loads a block-compressed .dds file straight to the GPU via
+glCompressedTexImage2D, one already-compressed mip level at a time - no
+CPU-side decoding, which is the entire point of shipping these formats.
+Returns nil (instead of r_notexture) on any failure so the caller can
+silently fall back to the original .wal/.pcx/.tga loader.
+================
+*}
+function GL_LoadDDS(name: PChar; cachename: PChar): image_p;
+var
+  raw: PByte;
+  filelen: Integer;
+  hdr: ddsheader_p;
+  dxt10: ddsheaderdxt10_p;
+  data: PByte;
+  width, height, mipcount, i: Integer;
+  mipw, miph, blockw, blockh, mipsize, blockbytes: Integer;
+  glformat: Cardinal;
+  hasalpha: qboolean;
+  image: image_p;
+label
+  fail;
+begin
+  Result := nil;
+
+  filelen := ri.FS_LoadFile(name, @raw);
+  if (raw = nil) then
+    Exit;
+
+  if (filelen < SizeOf(Cardinal) + SizeOf(ddsheader_t)) or
+    (LittleLong(PCardinal(raw)^) <> DDS_MAGIC) then
+    goto fail;
+
+  hdr := ddsheader_p(PtrUInt(raw) + SizeOf(Cardinal));
+
+  if (LittleLong(hdr^.dwSize) <> SizeOf(ddsheader_t)) then
+  begin
+    RI_Printf(PRINT_DEVELOPER, 'GL_LoadDDS: %s has a malformed header, ignoring'#10, [name]);
+    goto fail;
+  end;
+
+  data := PByte(PtrUInt(hdr) + SizeOf(ddsheader_t));
+  hasalpha := false;
+
+  case LittleLong(hdr^.ddspf.dwFourCC) of
+    DDS_FOURCC_DX10:
+      begin
+        if (filelen < SizeOf(Cardinal) + SizeOf(ddsheader_t) + SizeOf(ddsheaderdxt10_t)) then
+        begin
+          RI_Printf(PRINT_DEVELOPER, 'GL_LoadDDS: %s has a truncated DX10 header, ignoring'#10, [name]);
+          goto fail;
+        end;
+
+        dxt10 := ddsheaderdxt10_p(data);
+        Inc(data, SizeOf(ddsheaderdxt10_t));
+
+        if (LittleLong(dxt10^.dxgiFormat) <> DXGI_FORMAT_BC7_UNORM) and
+          (LittleLong(dxt10^.dxgiFormat) <> DXGI_FORMAT_BC7_UNORM_SRGB) then
+        begin
+          RI_Printf(PRINT_DEVELOPER, 'GL_LoadDDS: %s is a DX10 dds but not BC7, ignoring'#10, [name]);
+          goto fail;
+        end;
+        if (not gl_bptc_supported) then
+        begin
+          RI_Printf(PRINT_ALL, 'GL_LoadDDS: GL_ARB_texture_compression_bptc not supported, ignoring %s'#10, [name]);
+          goto fail;
+        end;
+
+        glformat := GL_COMPRESSED_RGBA_BPTC_UNORM_ARB;
+        blockbytes := 16;
+      end;
+
+    DDS_FOURCC_DXT1:
+      begin
+        if (not gl_s3tc_supported) then
+        begin
+          RI_Printf(PRINT_ALL, 'GL_LoadDDS: GL_EXT_texture_compression_s3tc not supported, ignoring %s'#10, [name]);
+          goto fail;
+        end;
+        hasalpha := (LittleLong(hdr^.ddspf.dwFlags) and DDPF_ALPHAPIXELS) <> 0;
+        if (hasalpha) then
+          glformat := GL_COMPRESSED_RGBA_S3TC_DXT1_EXT
+        else
+          glformat := GL_COMPRESSED_RGB_S3TC_DXT1_EXT;
+        blockbytes := 8;
+      end;
+
+    DDS_FOURCC_DXT3:
+      begin
+        if (not gl_s3tc_supported) then
+        begin
+          RI_Printf(PRINT_ALL, 'GL_LoadDDS: GL_EXT_texture_compression_s3tc not supported, ignoring %s'#10, [name]);
+          goto fail;
+        end;
+        glformat := GL_COMPRESSED_RGBA_S3TC_DXT3_EXT;
+        blockbytes := 16;
+        hasalpha := true;
+      end;
+
+    DDS_FOURCC_DXT5:
+      begin
+        if (not gl_s3tc_supported) then
+        begin
+          RI_Printf(PRINT_ALL, 'GL_LoadDDS: GL_EXT_texture_compression_s3tc not supported, ignoring %s'#10, [name]);
+          goto fail;
+        end;
+        glformat := GL_COMPRESSED_RGBA_S3TC_DXT5_EXT;
+        blockbytes := 16;
+        hasalpha := true;
+      end;
+
+  else
+    begin
+      RI_Printf(PRINT_DEVELOPER, 'GL_LoadDDS: %s has an unsupported pixel format, ignoring'#10, [name]);
+      goto fail;
+    end;
+  end;
+
+  if (not Assigned(glCompressedTexImage2D)) then
+    goto fail;
+
+  width := LittleLong(hdr^.dwWidth);
+  height := LittleLong(hdr^.dwHeight);
+  mipcount := LittleLong(hdr^.dwMipMapCount);
+  if (mipcount < 1) then
+    mipcount := 1;
+
+  // find a free image_t
+  image := @gltextures;
+  i := 0;
+  while (i < numgltextures) do
+  begin
+    if (image^.texnum = 0) then
+      break;
+    Inc(image);
+    Inc(i);
+  end;
+  if (i = numgltextures) then
+  begin
+    if (numgltextures = MAX_GLTEXTURES) then
+      ri.Sys_Error(ERR_DROP, 'MAX_GLTEXTURES');
+    Inc(numgltextures);
+  end;
+  image := @gltextures[i];
+
+  if (strlen(cachename) >= sizeof(image^.name)) then
+    RI_Error(ERR_DROP, 'GL_LoadDDS: "%s" is too long', [cachename]);
+  strcpy(image^.name, cachename); // cache/dedupe under the .wal name the bsp actually requested
+  image^.registration_sequence := registration_sequence;
+  image^.width := width;
+  image^.height := height;
+  image^.type_ := it_wall;
+  image^.scrap := false;
+  image^.has_alpha := hasalpha;
+  image^.paletted := false;
+  image^.upload_width := width;
+  image^.upload_height := height;
+  image^.sl := 0;
+  image^.sh := 1;
+  image^.tl := 0;
+  image^.th := 1;
+  image^.texnum := TEXNUM_IMAGES + Integer((PtrUInt(image) - PtrUInt(@gltextures)) div sizeof(image_t));
+
+  GL_Bind(image^.texnum);
+
+  mipw := width;
+  miph := height;
+  for i := 0 to mipcount - 1 do
+  begin
+    blockw := (mipw + 3) div 4;
+    if (blockw < 1) then
+      blockw := 1;
+    blockh := (miph + 3) div 4;
+    if (blockh < 1) then
+      blockh := 1;
+    mipsize := blockw * blockh * blockbytes;
+
+    if (PtrUInt(data) + PtrUInt(mipsize) > PtrUInt(raw) + PtrUInt(filelen)) then
+    begin
+      RI_Printf(PRINT_ALL, 'GL_LoadDDS: %s truncated, missing mip %i'#10, [name, i]);
+      Break;
+    end;
+
+    glCompressedTexImage2D(GL_TEXTURE_2D, i, glformat, mipw, miph, 0, mipsize, data);
+
+    Inc(data, mipsize);
+    mipw := mipw shr 1;
+    miph := miph shr 1;
+    if (mipw < 1) then
+      mipw := 1;
+    if (miph < 1) then
+      miph := 1;
+  end;
+
+  if (mipcount > 1) then
+  begin
+    glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, gl_filter_min);
+    glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, gl_filter_max);
+  end
+  else
+  begin
+    glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, gl_filter_max);
+    glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, gl_filter_max);
+  end;
+
+  ri.FS_FreeFile(raw);
+  Result := image;
+  Exit;
+
+  fail:
+  ri.FS_FreeFile(raw);
+  Result := nil;
+end;
+
+{*
 ================
 GL_LoadWal
 ================
@@ -1494,7 +1773,7 @@ begin
   ri.FS_LoadFile(name, @mt);
   if (mt = nil) then
   begin
-    ri.Con_Printf(PRINT_ALL, 'GL_FindImage: can''t load %s'#10, name);
+    RI_Printf(PRINT_ALL, 'GL_FindImage: can''t load %s'#10, [name]);
     Result := r_notexture;
     exit;
   end;
@@ -1503,7 +1782,7 @@ begin
   height := LittleLong(mt^.height);
   ofs := LittleLong(mt^.offsets[0]);
 
-  image := GL_LoadPic(name, Pointer(Cardinal(mt) + ofs), width, height, it_wall, 8);
+  image := GL_LoadPic(name, Pointer(PtrUInt(mt) + ofs), width, height, it_wall, 8);
 
   ri.FS_FreeFile(mt);
 
@@ -1523,6 +1802,7 @@ var
   i, len: integer;
   pic, palette: PByte;
   width, height: integer;
+  ddsname: array[0..MAX_QPATH - 1] of char;
 begin
   if (name = nil) then
   begin
@@ -1566,7 +1846,17 @@ begin
   end
   else
     if strcmp(name + len - 4, '.wal') = 0 then
-      image := GL_LoadWal(name)
+    begin
+      image := nil;
+      if (len < sizeof(ddsname)) then
+      begin
+        strcpy(ddsname, name);
+        strcpy(@ddsname[len - 4], '.dds');
+        image := GL_LoadDDS(ddsname, name); // high-res BC7 replacement, if present
+      end;
+      if (image = nil) then
+        image := GL_LoadWal(name);
+    end
     else
       if strcmp(name + len - 4, '.tga') = 0 then
       begin
@@ -1631,7 +1921,7 @@ begin
     if (image^.type_ = it_pic) then
       goto continue_; // don't free pics
     // free it
-    qglDeleteTextures(1, @image.texnum);
+    glDeleteTextures(1, @image.texnum);
     memset(image, 0, sizeof(image^));
     continue_:
     Inc(image);
@@ -1655,7 +1945,7 @@ begin
 
   LoadPCX('pics/colormap.pcx', @pic, @pal, @width, @height);
   if (pal = nil) then
-    ri.Sys_Error(ERR_FATAL, 'Couldn''t load pics/colormap.pcx', []);
+    ri.Sys_Error(ERR_FATAL, 'Couldn''t load pics/colormap.pcx');
 
   for i := 0 to 255 do
   begin
@@ -1699,11 +1989,11 @@ begin
 
   Draw_GetPalette();
 
-  if Assigned(qglColorTableEXT) then
+  if Assigned(glColorTableEXT) then
   begin
     ri.FS_LoadFile('pics/16to8.dat', @gl_state.d_16to8table);
     if (gl_state.d_16to8table = nil) then
-      ri.Sys_Error(ERR_FATAL, 'Couldn''t load pics/16to8.pcx', []);
+      ri.Sys_Error(ERR_FATAL, 'Couldn''t load pics/16to8.pcx');
   end;
 
   if (gl_config.renderer and (GL_RENDERER_VOODOO or GL_RENDERER_VOODOO2)) <> 0 then
@@ -1750,7 +2040,7 @@ begin
       continue; // free image_t slot
     end;
     // free it
-    qglDeleteTextures(1, @image.texnum);
+    glDeleteTextures(1, @image.texnum);
     memset(image, 0, sizeof(image^));
     Inc(image);
   end;

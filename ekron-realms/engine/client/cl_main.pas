@@ -133,7 +133,6 @@ uses
   Windows,
   net_wins,
   sys_win,
-  cd_win,
   q_shwin,
   in_win,
   vid_dll,
@@ -144,17 +143,15 @@ uses
   in_linux in '../linux/in_linux.pas',
   q_shlinux in '../linux/q_shlinux.pas',
   sys_linux in '../linux/sys_linux.pas',
-  cd_sdl in '../linux/cd_sdl.pas',
   net_udp in '../linux/net_udp.pas',
   {$ENDIF}
 
   {$IFDEF DARWIN}  // macOS-specific
-  vid_macos in '../mac/vid_mac.pas',
-  in_macos in '../mac/in_macos.pas',
-  q_shmacos in '../mac/q_shmacos.pas',
-  sys_macos in '../mac/sys_macos.pas',
-  cd_macos in '../mac/cd_macos.pas',
-  net_macos in '../mac/net_macos.pas',
+  vid_macos,
+  in_mac,
+  q_shmac,
+  sys_mac,
+  net_udp,
   {$ENDIF}
 
   qfiles,
@@ -170,6 +167,7 @@ uses
   net_chan,
   server,
   sv_main,
+  RealmsStats,
   snd_dma,
   cl_tent,
   menu,
@@ -200,7 +198,7 @@ begin
   swlen := LittleLong(len);
 
   FileWrite(cls.demofile, swlen, 4);
-  buf := PChar(Integer(net_message.data) + 8);
+  buf := PChar(PtrUInt(net_message.data) + 8);
   FileWrite(cls.demofile, buf^, len);
 end;
 
@@ -393,6 +391,7 @@ var
   name, value: string;
   i: Integer;
 begin
+  value := '';
   argc := Cmd_Argc();
 
   if (argc > 2) then
@@ -403,19 +402,19 @@ begin
     begin
       value := value + Cmd_Argv(i) + ' ';
     end;
-    {$IFDEF LINUX}
-    putenv( PChar(name) ); // on linux
-    {$ELSE}
+    {$IFDEF MSWINDOWS}
     Windows.SetEnvironmentVariable(PChar(name), PChar(value));
+    {$ELSE}
+    // environment setting not supported on this platform
     {$ENDIF}
   end
   else if (argc = 2) then
   begin
     Value := SysUtils.GetEnvironmentVariable(Cmd_Argv(1));
     if (Value <> '') then
-      Com_Printf('%s=%s'#10, [Cmd_Argv(1), Value])
+      Com_Printf('%s=%s'#10, [Cmd_Argv(1), PChar(AnsiString(Value))])
     else
-      Com_Printf('%s undefined'#10, [Cmd_Argv(1), Value]);
+      Com_Printf('%s undefined'#10, [Cmd_Argv(1)]);
   end;
 end;
 
@@ -502,11 +501,7 @@ var
   adr: netadr_t;
   port: Integer;
 begin
-  {$IFDEF WIN32}
   if (not NET_StringToAdr(cls.servername, adr)) then
-  {$ELSE}
-  if (not NET_StringToAdr(cls.servername, @adr)) then
-  {$ENDIF}
   begin
     Com_Printf('Bad server address'#10, []);
     cls.connect_time := 0;
@@ -552,11 +547,7 @@ begin
   if (cls.realtime - cls.connect_time < 3000) then
     exit;
 
-  {$IFDEF WIN32}
   if (not NET_StringToAdr(cls.servername, adr)) then
-  {$ELSE}
-  if (not NET_StringToAdr(cls.servername, @adr)) then
-  {$ENDIF}
   begin
     Com_Printf('Bad server address'#10, []);
     cls.state := ca_disconnected;
@@ -661,11 +652,7 @@ begin
 
       exit;
     end;
-    {$IFDEF WIN32}
     NET_StringToAdr(rcon_address.string_, to_);
-    {$ELSE}
-    NET_StringToAdr(rcon_address.string_, @to_);
-    {$ENDIF}
     if (to_.port = 0) then
       to_.port := BigShort(PORT_SERVER);
   end;
@@ -769,6 +756,7 @@ var
   in_, out_: pchar;
   adr: netadr_t;
 begin
+  FillChar(send, SizeOf(send), #0);
   if (Cmd_Argc() <> 3) then
   begin
     Com_Printf('packet <destination> <contents>'#10, []);
@@ -777,11 +765,7 @@ begin
 
   NET_Config(true);                     // allow remote
 
-  {$IFDEF WIN32}
   if (not NET_StringToAdr(Cmd_Argv(1), adr)) then
-  {$ELSE}
-  if (not NET_StringToAdr(Cmd_Argv(1), @adr)) then
-  {$ENDIF}
   begin
     Com_Printf('Bad address'#10);
     exit;
@@ -937,11 +921,7 @@ begin
       continue;
 
     Com_Printf('pinging %s...'#10, [adrstring]);
-    {$IFDEF WIN32}
     if (not NET_StringToAdr(adrstring, adr)) then
-    {$ELSE}
-    if (not NET_StringToAdr(adrstring, @adr)) then
-    {$ENDIF}
     begin
       Com_Printf('Bad address: %s'#10, [adrstring]);
       continue;
@@ -1075,11 +1055,7 @@ when they overflow
 *}
 procedure CL_DumpPackets;
 begin
-  {$IFDEF WIN32}
   while (NET_GetPacket(NS_CLIENT, net_from, net_message)) do
-  {$ELSE}
-  while (NET_GetPacket(NS_CLIENT, @net_from, @net_message)) do
-  {$ENDIF}
   begin
     Com_Printf('dumping a packet'#10);
   end;
@@ -1092,11 +1068,7 @@ CL_ReadPackets
 *}
 procedure CL_ReadPackets;
 begin
-  {$IFDEF WIN32}
   while (NET_GetPacket(NS_CLIENT, net_from, net_message)) do
-  {$ELSE}
-  while (NET_GetPacket(NS_CLIENT, @net_from, @net_message)) do
-  {$ENDIF}
   begin
     //	Com_Printf ("packet"#10);
     //
@@ -1172,7 +1144,7 @@ begin
     end;
 
     strncpy(sk, skin.string_, sizeof(sk) - 1);
-    p := strchr(sk, Byte('/'));
+    p := strchr(sk, '/');
     if (p <> nil) then
       p^ := #0;
     if (Q_stricmp(sk, 'male') = 0) or (Q_stricmp(sk, 'cyborg') = 0) then
@@ -1307,7 +1279,7 @@ begin
 
         while (precache_model_skin - 1 < LittleLong(pheader.num_skins)) do
         begin
-          if (not CL_CheckOrDownloadFile(Pointer(Cardinal(precache_model) +
+          if (not CL_CheckOrDownloadFile(Pointer(PtrUInt(precache_model) +
             LittleLong(pheader.ofs_skins) +
             (precache_model_skin - 1) * MAX_SKINNAME))) then
           begin
@@ -1384,15 +1356,15 @@ begin
           continue;
         end;
 
-        p := strchr(cl.configstrings[CS_PLAYERSKINS + i], Byte('\'));
+        p := strchr(cl.configstrings[CS_PLAYERSKINS + i], '\');
         if (p <> nil) then
           Inc(p)
         else
           p := cl.configstrings[CS_PLAYERSKINS + i];
         strcpy(model, p);
-        p := strchr(model, Byte('/'));
+        p := strchr(model, '/');
         if (p = nil) then
-          p := strchr(model, Byte('\'));
+          p := strchr(model, '\');
         if (p <> nil) then
         begin
           p^ := #0;
@@ -1910,8 +1882,6 @@ begin
   // update audio
   S_Update(vec3_t(cl.refdef.vieworg), cl.v_forward, cl.v_right, cl.v_up);
 
-  CDAudio_Update();
-
   // advance local effects for next frame
   CL_RunDLights();
   CL_RunLightStyles();
@@ -1969,30 +1939,22 @@ begin
 {$ENDIF}
 
   V_Init();
-
   net_message.data := @net_message_buffer;
   net_message.maxsize := sizeof(net_message_buffer);
 
   M_Init();
-
   SCR_Init();
   cls.disable_screen := Integer(true);  // don't draw yet
 
-  CDAudio_Init();
   CL_InitLocal();
   IN_Init();
-
-  //	Cbuf_AddText ("exec autoexec.cfg"#10);
   FS_ExecAutoexec();
   Cbuf_Execute();
 
-  {
-    Juha:
-    Quake2 -> Delphi conversion project was initially started by Jan Horn.
-    Jan Horn died in car accident in year 2002. This project is dedicated
-    to loving memory of Jan Horn.
-  }
-  SCR_CenterPrint('Quake ][ Delphi conversion'#10'dedicated to loving memory of '#10'Jan Horn.'#10);
+  // placeholder stats so the HUD overlay has something to render until
+  // real kill/score events are wired up from the game side
+  RealmsStats.InitStats();
+  RealmsStats.AddPlayer('Player');
 end;
 
 {*
@@ -2017,7 +1979,6 @@ begin
 
   CL_WriteConfiguration();
 
-  CDAudio_Shutdown();
   S_Shutdown();
   IN_Shutdown();
   VID_Shutdown();

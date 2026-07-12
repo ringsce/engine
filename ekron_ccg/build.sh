@@ -1,12 +1,12 @@
 #!/bin/bash
 
 echo "========================================"
-echo "Building with Carbon widgetset"
+echo "Building with Cocoa widgetset"
 echo "========================================"
 
-PROJECT_DIR="/Users/pedro/Projects/ekron_ccg/projects"
+PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/projects"
 PROJECT_NAME="ccg"
-APP_NAME="Blackjack"
+APP_NAME="CCG"
 
 cd "$PROJECT_DIR"
 
@@ -19,32 +19,14 @@ rm -rf "$APP_NAME.app"
 # Create directories
 mkdir -p lib/aarch64-darwin
 
-# Compile with CARBON instead of COCOA
-echo "Compiling with Carbon widgetset..."
+# Compile with lazbuild (Cocoa is the only LCL widgetset available for aarch64-darwin)
+echo "Compiling with Cocoa widgetset..."
 
-/usr/local/bin/fpc \
-  -MObjFPC \
-  -Scghi \
-  -O2 \
-  -gw \
-  -gl \
-  -WM11.0 \
-  -Paarch64 \
-  -Tdarwin \
-  -k-framework \
-  -kCarbon \
-  -k-framework \
-  -kAppKit \
-  -dLCL \
-  -dLCLcarbon \
-  -Fu"$PROJECT_DIR" \
-  -Fu/Applications/lazarus/lcl/units/aarch64-darwin/carbon \
-  -Fu/Applications/lazarus/lcl/units/aarch64-darwin \
-  -Fu/Applications/lazarus/components/lazutils/lib/aarch64-darwin \
-  -Fu/Applications/lazarus/packager/units/aarch64-darwin \
-  -FU"$PROJECT_DIR/lib/aarch64-darwin/" \
-  -FE"$PROJECT_DIR/" \
-  -o"$PROJECT_DIR/$PROJECT_NAME" \
+/Applications/lazarus/lazbuild \
+  --cpu=aarch64 \
+  --os=darwin \
+  --widgetset=cocoa \
+  --build-all \
   "$PROJECT_NAME.lpr"
 
 if [ $? -ne 0 ]; then
@@ -70,7 +52,7 @@ cat > "$APP_NAME.app/Contents/Info.plist" << EOF
     <key>CFBundleExecutable</key>
     <string>$APP_NAME</string>
     <key>CFBundleIdentifier</key>
-    <string>com.ekron.blackjack</string>
+    <string>com.ekron.ccg</string>
     <key>CFBundleName</key>
     <string>$APP_NAME</string>
     <key>CFBundlePackageType</key>

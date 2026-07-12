@@ -34,7 +34,7 @@
 {.$DEFINE PARANOID}//Clootie: just to debug
 
 // qcommon.h -- definitions common between client and server, but not game.dll
-{$IFDEF WIN32}
+{$IFDEF MSWINDOWS}
 {$INCLUDE ..\Jedi.inc}
 {$ELSE}
 {$INCLUDE ../Jedi.inc}
@@ -54,7 +54,7 @@ uses
   q_shared_add,
   CVar
 {$IFNDEF COMPILER6_UP}
-{$IFDEF WIN32}
+{$IFDEF MSWINDOWS}
   ,Windows
 {$ENDIF}
 {$ENDIF};
@@ -67,7 +67,7 @@ const
 
   BASEDIRNAME = 'baseq2';
 
-{$IFDEF WIN32}
+{$IFDEF MSWINDOWS}
 const
 {$IFNDEF DEBUG}
   BUILDSTRING = 'Win32 RELEASE';
@@ -425,7 +425,7 @@ type
 procedure Com_BeginRedirect(target: Integer; buffer: PChar; buffersize: Integer; flush: rd_flush_proc);
 procedure Com_EndRedirect;
 //procedure Com_Printf(fmt: PChar; args: array of const); overload;
-procedure Com_DPrintf(fmt: PChar; args: array of const); overload;
+procedure Com_DPrintf(fmt: PChar; const args: array of const); overload;
 procedure Com_Error(code: Integer; fmt: PChar; args: array of const); overload;
 procedure Com_PrintfF(level: Integer; const fmt: string; const args: array of const);
 procedure Com_DPrintf(fmt: PChar); overload;
@@ -471,7 +471,7 @@ const
   NUMVERTEXNORMALS = 162;
 var
   bytedirs: array[0..NUMVERTEXNORMALS - 1] of vec3_t = (
-  {$IFDEF WIN32}
+  {$IFDEF MSWINDOWS}
   {$INCLUDE '..\engine\client\anorms.inc'}
   {$ELSE}
   {$INCLUDE '../engine/client/anorms.inc'}
@@ -498,7 +498,7 @@ uses
   sv_main,
   cl_scrn,
   CModel
-{$IFDEF WIN32}
+{$IFDEF MSWINDOWS}
   ,
   net_Wins,
   q_shwin,
@@ -587,13 +587,13 @@ Both client and server can use this, and it will output
 to the apropriate place.
 =============
 *}
-procedure Com_Printf(fmt: PChar; args: array of const);
+procedure Com_Printf_Impl(fmt: PChar; argsPtr: Pointer; argsHigh: SizeInt);
 var
   msg: array[0..MAXPRINTMSG - 1] of Char;
   name: array[0..MAX_QPATH - 1] of Char;
   TmpS: string;
 begin
-  DelphiStrFmt(msg, fmt, args);
+  DelphiStrFmtCore(msg, fmt, argsPtr, argsHigh);
 
   if (rd_target <> 0) then
   begin
@@ -608,10 +608,8 @@ begin
 
   Con_Print(msg);
 
-  // also echo to debugging console
   Sys_ConsoleOutput(msg);
 
-  // logfile
   if (logfile_active <> nil) and (logfile_active.value <> 0) then
   begin
     if (logfile <= 0) then
@@ -620,7 +618,6 @@ begin
 
       if (logfile_active.value > 2) then
       begin
-        { Juha: Append (was fopen "a") }
         logfile := FileOpen(name, fmOpenReadWrite);
         if logfile = -1 then
           logfile := FileCreate(name, fmOpenReadWrite);
@@ -628,35 +625,35 @@ begin
       end
       else
       begin
-        { Juha: Wipe existing (was fopen "w") }
         DeleteFile(name);
         logfile := FileCreate(name, fmOpenReadWrite);
       end;
 
-      //Clootie: need to clean up on error
       if logfile = -1 then
-      begin
         logfile := 0;
-      end;
     end;
 
     if (logfile > 0) then
     begin
-      // Juha: Because we don't have C-style autotranslating text file write
-      // routines, we need to manually format LF -> CRLF.
       TmpS := StringReplace(PChar(@msg), #10, #13#10, [rfReplaceAll]);
       if TmpS <> '' then
         FileWrite(logfile, TmpS[1], Length(TmpS));
     end;
-    if (logfile_active.value > 1) then
-      ;
-    //Flush(logfile^);          // force it to save every time
   end;
 end;
 
-// Overloaded version without parameters
+procedure Com_Printf(fmt: PChar; const args: array of const){$IFDEF DARWIN}; public name '_Com_Printf_va'{$ELSE}; public name 'Com_Printf_va'{$ENDIF};
+var
+  realPtr: Pointer;
+  realHigh: SizeInt;
+begin
+  realPtr := @args[0];
+  realHigh := High(args);
+  if realHigh < 0 then realPtr := nil;
+  Com_Printf_Impl(fmt, realPtr, realHigh);
+end;
 
-procedure Com_Printf(fmt: PChar);
+procedure Com_Printf(fmt: PChar){$IFDEF DARWIN}; public name '_Com_Printf'{$ELSE}; public name 'Com_Printf'{$ENDIF};
 begin
   Com_Printf(fmt, []);
 end;
@@ -668,16 +665,24 @@ Com_DPrintf
 A Com_Printf that only shows up if the "developer" cvar is set
 ================
 *}
-procedure Com_DPrintf(fmt: PChar; args: array of const);
+procedure Com_DPrintf_Impl(fmt: PChar; argsPtr: Pointer; argsHigh: SizeInt);
 var
   msg: array[0..MAXPRINTMSG - 1] of Char;
 begin
-  if (developer = nil) or (developer.value = 0) then
-    Exit;                               // don't confuse non-developers with techie stuff...
-
-  DelphiStrFmt(msg, fmt, args);
-
+  if (developer = nil) or (developer.value = 0) then Exit;
+  DelphiStrFmtCore(msg, fmt, argsPtr, argsHigh);
   Com_Printf('%s', [msg]);
+end;
+
+procedure Com_DPrintf(fmt: PChar; const args: array of const);
+var
+  realPtr: Pointer;
+  realHigh: SizeInt;
+begin
+  realPtr := @args[0];
+  realHigh := High(args);
+  if realHigh < 0 then realPtr := nil;
+  Com_DPrintf_Impl(fmt, realPtr, realHigh);
 end;
 
 // Overloaded version without parameters
@@ -701,12 +706,18 @@ const
   msg: array[0..MAXPRINTMSG - 1] of Char = #0;
   recursive: qboolean = False;
 {$IFDEF COMPILER6_UP}{$WRITEABLECONST OFF}{$ENDIF}
+var
+  realPtr: Pointer;
+  realHigh: SizeInt;
 begin
+  // Capture BEFORE any function call
+  realPtr := @args[0];
+  realHigh := High(args);
+  if realHigh < 0 then realPtr := nil;
   if (recursive) then
     Sys_Error('recursive error after: %s', [msg]);
   recursive := True;
-
-  DelphiStrFmt(msg, fmt, args);
+  DelphiStrFmtCore(msg, fmt, realPtr, realHigh);
 
   if (code = ERR_DISCONNECT) then
   begin

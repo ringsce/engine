@@ -48,7 +48,7 @@ interface
 
 uses
   DelphiTypes,
-  {$IFDEF WIN32}
+  {$IFDEF MSWINDOWS}
   windows,
   {$ENDIF}
   q_shared;

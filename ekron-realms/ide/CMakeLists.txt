@@ -1,56 +1,188 @@
 cmake_minimum_required(VERSION 3.16 FATAL_ERROR)
 
-project(KayteIDE LANGUAGES CXX)
+project(KayteIDE
+        VERSION 1.0.0
+        DESCRIPTION "KayteIDE – The Kayte Language IDE"
+        LANGUAGES CXX
+)
 
-# --- Architecture Configuration ---
-if (APPLE)
-    if (NOT CMAKE_OSX_ARCHITECTURES)
-        if (CMAKE_SYSTEM_PROCESSOR STREQUAL "arm64")
-            # Build for both arm64 (Apple Silicon) and x86_64 (Intel) by default
-            set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "Build architectures for macOS")
-        else()
-            # Default to x86_64 for Intel Macs
-            set(CMAKE_OSX_ARCHITECTURES "x86_64" CACHE STRING "Build architectures for macOS")
-        endif()
-    endif()
-    # Explicitly disable Xcode and Homebrew paths on non-Apple systems
-    message(STATUS "Configuring for macOS. Xcode and Homebrew paths are enabled.")
-
-elseif (UNIX AND NOT APPLE)
-    message(STATUS "Building for Linux on ${CMAKE_SYSTEM_PROCESSOR} architecture.")
-    message(STATUS "Xcode and Homebrew paths are disabled.")
-    # On Linux, CMake's find_package and compiler detection will automatically
-    # use the system's default paths, which would include Debian/Fedora's
-    # standard library and include locations (e.g., /usr/lib, /usr/include).
-    # No manual path manipulation is typically needed.
-
-    # You can add specific include paths here if needed, e.g.,
-    # target_include_directories(${PROJECT_NAME} PRIVATE /usr/include)
-
-endif()
-# ----------------------------------
-
-# C++17 everywhere
+# ─── C++17 ────────────────────────────────────────────────────────────────────
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-set(CMAKE_CXX_EXTENSIONS OFF) # Use strict C++17
+set(CMAKE_CXX_EXTENSIONS OFF)
 
-# ---- Qt 6 ---------------------------------------------------------------
-find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets)
+# ─── Qt automation ────────────────────────────────────────────────────────────
+set(CMAKE_AUTOMOC ON)
+set(CMAKE_AUTOUIC ON)
+set(CMAKE_AUTORCC ON)
 
-# Enable automatic processing for Qt's meta-object system, UI files, and resource files
-set(CMAKE_AUTOMOC ON) # Processes Q_OBJECT macros in headers
-set(CMAKE_AUTOUIC ON) # Processes .ui files to generate ui_*.h
-set(CMAKE_AUTORCC ON) # Processes .qrc files to embed resources
+# ─── Architecture (macOS) ─────────────────────────────────────────────────────
+if(APPLE)
+    if(NOT CMAKE_OSX_ARCHITECTURES)
+        if(CMAKE_SYSTEM_PROCESSOR STREQUAL "arm64")
+            set(CMAKE_OSX_ARCHITECTURES "arm64"
+                    CACHE STRING "Build architectures for macOS")
+        else()
+            set(CMAKE_OSX_ARCHITECTURES "x86_64"
+                    CACHE STRING "Build architectures for macOS")
+        endif()
+    endif()
+    message(STATUS "macOS – processor: ${CMAKE_SYSTEM_PROCESSOR}  architectures: ${CMAKE_OSX_ARCHITECTURES}")
+elseif(UNIX AND NOT APPLE)
+    message(STATUS "Linux – processor: ${CMAKE_SYSTEM_PROCESSOR}")
+endif()
 
-# Add the subdirectory containing the pas2dox project
-#add_subdirectory(plugins/pas2dox)
-# ------------------------------------------------------------------------
-# List every source/header/ui file once
-# CMake's AUTOUIC/AUTOMOC will handle the dependencies
-# You only need to list the .cpp files, .ui files, and .qrc files (if any)
-# in the add_executable command. Headers are found via includes in .cpp files.
+# ─── Custom CMake module path ─────────────────────────────────────────────────
+list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 
+# ─── Updater subdirectory path (used by both KayteIDE and updater targets) ────
+# All updater source/resource paths go through this variable.
+set(UPDATER_DIR "${CMAKE_CURRENT_SOURCE_DIR}/updater")
+
+# ─── Qt 6 ─────────────────────────────────────────────────────────────────────
+find_package(Qt6 6.2 REQUIRED COMPONENTS Core Gui Widgets Concurrent Network)
+
+# ─── libgit2 ──────────────────────────────────────────────────────────────────
+find_package(PkgConfig QUIET)
+if(PkgConfig_FOUND)
+    pkg_check_modules(LIBGIT2 QUIET libgit2)
+endif()
+
+include(FetchContent)
+
+if(NOT LIBGIT2_FOUND)
+    message(STATUS "libgit2 not found via pkg-config – fetching via FetchContent…")
+    FetchContent_Declare(
+            libgit2
+            GIT_REPOSITORY https://github.com/libgit2/libgit2.git
+            GIT_TAG        v1.7.2
+            GIT_SHALLOW    TRUE
+    )
+    set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+    set(BUILD_TESTS       OFF CACHE BOOL "" FORCE)
+    set(BUILD_CLI         OFF CACHE BOOL "" FORCE)
+    FetchContent_MakeAvailable(libgit2)
+    set(LIBGIT2_TARGET git2)
+else()
+    set(LIBGIT2_TARGET ${LIBGIT2_LINK_LIBRARIES})
+endif()
+
+# ─── IconFontCppHeaders (Font Awesome 6 glyph → Unicode map) ──────────────────
+FetchContent_Declare(
+        IconFontCppHeaders
+        GIT_REPOSITORY https://github.com/juliettef/IconFontCppHeaders.git
+        GIT_TAG        main
+        GIT_SHALLOW    TRUE
+)
+FetchContent_MakeAvailable(IconFontCppHeaders)
+
+# ─── KayteGitClient static library ───────────────────────────────────────────
+set(GIT_CLIENT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/gitclient")
+
+set(GIT_CLIENT_SOURCES
+        ${GIT_CLIENT_DIR}/src/GitRepository.cpp
+        ${GIT_CLIENT_DIR}/src/GitCredentialDialog.cpp
+        ${GIT_CLIENT_DIR}/src/GitClientPanel.cpp
+        ${GIT_CLIENT_DIR}/src/GitLogModel.cpp
+        ${GIT_CLIENT_DIR}/src/GitBranchManager.cpp
+        ${GIT_CLIENT_DIR}/src/GitDiffView.cpp
+)
+
+set(GIT_CLIENT_HEADERS
+        ${GIT_CLIENT_DIR}/include/GitRepository.hpp
+        ${GIT_CLIENT_DIR}/include/GitCredentialDialog.hpp
+        ${GIT_CLIENT_DIR}/include/GitClientPanel.hpp
+        ${GIT_CLIENT_DIR}/include/GitLogModel.hpp
+        ${GIT_CLIENT_DIR}/include/GitBranchManager.hpp
+        ${GIT_CLIENT_DIR}/include/GitDiffView.hpp
+)
+
+add_library(KayteGitClient STATIC
+        ${GIT_CLIENT_SOURCES}
+        ${GIT_CLIENT_HEADERS}
+)
+
+qt_wrap_cpp(GIT_CLIENT_MOC_SOURCES
+        ${GIT_CLIENT_HEADERS}
+        TARGET KayteGitClient
+)
+target_sources(KayteGitClient PRIVATE ${GIT_CLIENT_MOC_SOURCES})
+set_target_properties(KayteGitClient PROPERTIES AUTOMOC OFF)
+
+target_include_directories(KayteGitClient
+        PUBLIC  ${GIT_CLIENT_DIR}/include
+        PRIVATE ${GIT_CLIENT_DIR}/src
+                ${GIT_CLIENT_DIR}/include
+)
+target_link_libraries(KayteGitClient
+        PUBLIC  Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Concurrent
+        PRIVATE ${LIBGIT2_TARGET}
+)
+
+# ─── KayteSvnClient static library ───────────────────────────────────────────
+set(SVN_CLIENT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/src/svn")
+
+find_package(Subversion QUIET)
+if(Subversion_FOUND)
+    message(STATUS "SVN – native libsvn ${Subversion_VERSION} found (full API mode)")
+    set(KAYTE_SVN_NATIVE TRUE)
+else()
+    message(STATUS "SVN – libsvn not found; using QProcess/CLI fallback (requires `svn` in PATH)")
+    set(KAYTE_SVN_NATIVE FALSE)
+endif()
+
+set(SVN_CLIENT_SOURCES
+        ${SVN_CLIENT_DIR}/SvnClient.cpp
+        ${SVN_CLIENT_DIR}/SvnModel.cpp
+        ${SVN_CLIENT_DIR}/SvnPanel.cpp
+        ${SVN_CLIENT_DIR}/SvnLogDialog.cpp
+        ${SVN_CLIENT_DIR}/SvnCommitDialog.cpp
+        ${SVN_CLIENT_DIR}/SvnStatusDelegate.cpp
+)
+if(KAYTE_SVN_NATIVE)
+    list(APPEND SVN_CLIENT_SOURCES ${SVN_CLIENT_DIR}/SvnNativeBinding.cpp)
+endif()
+
+add_library(KayteSvnClient STATIC ${SVN_CLIENT_SOURCES})
+add_library(KayteIDE::SvnClient ALIAS KayteSvnClient)
+
+target_compile_features(KayteSvnClient PUBLIC cxx_std_17)
+target_compile_definitions(KayteSvnClient
+        PRIVATE
+        $<$<BOOL:${KAYTE_SVN_NATIVE}>:KAYTE_SVN_NATIVE>
+        QT_NO_KEYWORDS
+)
+target_include_directories(KayteSvnClient
+        PUBLIC  ${SVN_CLIENT_DIR}
+        PRIVATE $<$<BOOL:${KAYTE_SVN_NATIVE}>:${Subversion_INCLUDE_DIRS}>
+)
+target_link_libraries(KayteSvnClient
+        PUBLIC  Qt6::Core Qt6::Widgets
+        PRIVATE Qt6::Concurrent Qt6::Network
+                $<$<BOOL:${KAYTE_SVN_NATIVE}>:${Subversion_LIBRARIES}>
+)
+
+# ─── Unit-test plugin ─────────────────────────────────────────────────────────
+set(UNIT_CLIENT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/plugins/unit_test")
+
+set(UNIT_CLIENT_SOURCES
+        ${UNIT_CLIENT_DIR}/src/LanguageRunner.cpp
+        ${UNIT_CLIENT_DIR}/src/main.cpp
+        ${UNIT_CLIENT_DIR}/src/MultiTestProcess.cpp
+        ${UNIT_CLIENT_DIR}/src/SyntaxHighlighter.cpp
+        ${UNIT_CLIENT_DIR}/src/TestProcess.cpp
+        ${UNIT_CLIENT_DIR}/src/TestRunnerWindow.cpp
+)
+
+set(UNIT_CLIENT_HEADERS
+        ${UNIT_CLIENT_DIR}/src/LanguageRunner.h
+        ${UNIT_CLIENT_DIR}/src/MultiTestProcess.h
+        ${UNIT_CLIENT_DIR}/src/SyntaxHighlighter.h
+        ${UNIT_CLIENT_DIR}/src/TestProcess.h
+        ${UNIT_CLIENT_DIR}/src/TestRunnerWindow.h
+)
+
+# ─── Main application sources ─────────────────────────────────────────────────
 set(PROJECT_SOURCES
         src/main.cpp
         src/mainwindow.cpp
@@ -64,6 +196,9 @@ set(PROJECT_SOURCES
         src/myjsontranslator.cpp
         src/downloadprogressdialog.cpp
         src/editortabwidget.cpp
+        plugins/project/newprojectdialog.cpp
+        src/widgetpalettedock.cpp
+        src/uicanvaswidget.cpp
 )
 
 set(PROJECT_HEADERS
@@ -78,12 +213,12 @@ set(PROJECT_HEADERS
         src/myjsontranslator.h
         src/downloadprogressdialog.h
         src/editortabwidget.h
-        # REMOVED: src/threads/threadmanager.cpp (This is a source file)
         src/threads/threadmanager.h
-        # REMOVED: src/threads/posixthread.cpp (This is a source file)
         src/threads/posixthread.h
-        # REMOVED: src/keyboard.cpp (This is a source file)
-        src/keyboard.h # This should be a header
+        src/keyboard.h
+        plugins/project/newprojectdialog.h
+        src/widgetpalettedock.h
+        src/uicanvaswidget.h
 )
 
 set(PROJECT_FORMS
@@ -96,221 +231,340 @@ set(PROJECT_FORMS
 set(PROJECT_RESOURCES
         resources/i18n.qrc
         resources/main_resources.qrc
-        plugins/project/newprojectdialog.h
-        plugins/project/newprojectdialog.cpp
-
 )
 
-# --- Android Configuration (NEW) ---
-if (ANDROID)
-    message(STATUS "Configuring for Android build.")
+# ─── Font Awesome resource file ───────────────────────────────────────────────
+# Shared between KayteIDE and the updater – lives in resources/ at repo root.
+set(FA_QRC "${CMAKE_CURRENT_SOURCE_DIR}/resources/resources.qrc")
+set(FA_TTF "${CMAKE_CURRENT_SOURCE_DIR}/resources/fonts/fa-solid-900.ttf")
 
-    # Find Android SDK and NDK (these typically rely on environment variables
-    # like ANDROID_SDK_ROOT and ANDROID_NDK_ROOT, or are passed via toolchain file)
-    find_package(Android) # This module finds SDK/NDK and sets up paths if variables are defined
+if(NOT EXISTS "${FA_QRC}")
+    message(STATUS "Creating stub resources/resources.qrc (Font Awesome TTF not bundled yet)")
+    file(WRITE "${FA_QRC}"
+        "<!DOCTYPE RCC>\n"
+        "<RCC version=\"1.0\">\n"
+        "  <!-- Place fa-solid-900.ttf in resources/fonts/ to enable Font Awesome icons. -->\n"
+        "  <!-- Download: https://use.fontawesome.com/releases/v6.5.1/fontawesome-free-6.5.1-desktop.zip -->\n"
+        "  <qresource/>\n"
+        "</RCC>\n"
+    )
+endif()
 
-    # Required Android properties for the target APK
-    # Adjust ANDROID_API_LEVEL as needed (e.g., 28, 30, 33, 34)
-    set(ANDROID_API_LEVEL 21 CACHE STRING "Minimum Android API Level")
-    set(ANDROID_NATIVE_API_LEVEL ${ANDROID_API_LEVEL}) # NDK's minimum API level
+if(EXISTS "${FA_TTF}")
+    message(STATUS "Font Awesome TTF found – enabling FA icon glyphs")
+    file(WRITE "${FA_QRC}"
+        "<!DOCTYPE RCC>\n"
+        "<RCC version=\"1.0\">\n"
+        "  <qresource>\n"
+        "    <file alias=\"fa-solid-900.ttf\">fonts/fa-solid-900.ttf</file>\n"
+        "  </qresource>\n"
+        "</RCC>\n"
+    )
+else()
+    message(STATUS "Font Awesome TTF not found – icons use text fallback. "
+        "Re-run cmake after placing fa-solid-900.ttf in resources/fonts/")
+endif()
 
-    # Define the C++ Standard Library. c++_shared is usually preferred for Qt apps.
-    set(ANDROID_STL "c++_shared" CACHE STRING "Android C++ Standard Library (c++_shared or c++_static)")
+list(APPEND PROJECT_RESOURCES "${FA_QRC}")
 
-    # Define ABIs. For tablets, arm64-v8a and x86_64 are most common.
-    set(ANDROID_ABI "arm64-v8a;x86_64" CACHE STRING "Android ABIs to build for (e.g., armeabi-v7a;arm64-v8a;x86;x86_64)")
-
-    # Ensure AndroidExtras module is found for Qt on Android
-    find_package(Qt6 REQUIRED COMPONENTS AndroidExtras)
-
-    # Define the source directory for Android-specific files (AndroidManifest.xml, res/, assets/)
-    # This directory MUST exist in your source tree.
-    # Example: KayteIDE/android/
+# ─── Platform-specific source additions ───────────────────────────────────────
+if(ANDROID)
+    message(STATUS "Configuring for Android API ${ANDROID_API_LEVEL}")
+    set(ANDROID_API_LEVEL         21           CACHE STRING "Minimum Android API Level")
+    set(ANDROID_NATIVE_API_LEVEL  ${ANDROID_API_LEVEL})
+    set(ANDROID_STL               "c++_shared"  CACHE STRING "Android C++ STL")
+    set(ANDROID_ABI               "arm64-v8a;x86_64" CACHE STRING "Android ABIs")
     set(ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/android")
-
-    # Ensure pthread and macOS specific features are *not* used for Android builds
-    # The threading and DMG blocks will be wrapped in NOT ANDROID checks below.
-
-else() # Not Android (i.e., Linux or macOS)
-
-    # --- Add Threading Files Conditionally (for non-Android Linux/macOS) ---
-    if (CMAKE_SYSTEM_NAME MATCHES "Darwin" OR CMAKE_SYSTEM_NAME MATCHES "Linux")
+else()
+    if(CMAKE_SYSTEM_NAME MATCHES "Darwin|Linux")
         list(APPEND PROJECT_SOURCES
                 src/threads/threadmanager.cpp
                 src/threads/posixthread.cpp
-                src/keyboard.cpp # This should be a source file
+                src/keyboard.cpp
         )
     endif()
 endif()
-# -----------------------------------------
 
-
-# Add Doxygen integration
-find_package(Doxygen)
-
+# ─── Doxygen ──────────────────────────────────────────────────────────────────
+find_package(Doxygen QUIET)
 if(DOXYGEN_FOUND)
-    message(STATUS "Doxygen found: ${DOXYGEN_EXECUTABLE}")
-
-    # Define the Doxyfile template and output location
-    set(DOXYFILE_IN "${CMAKE_CURRENT_SOURCE_DIR}/Doxyfile.in")
+    set(DOXYFILE_IN  "${CMAKE_CURRENT_SOURCE_DIR}/Doxyfile.in")
     set(DOXYFILE_OUT "${CMAKE_CURRENT_BINARY_DIR}/Doxyfile")
-
-    # Configure the Doxyfile (replace @PROJECT_SOURCE_DIR@ etc. with actual paths)
-    configure_file(${DOXYFILE_IN} ${DOXYFILE_OUT} @ONLY)
-
-    # Create a custom target to run Doxygen
-    add_custom_target(docs ALL
-            COMMAND ${DOXYGEN_EXECUTABLE} ${DOXYFILE_OUT}
-            WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
-            COMMENT "Generating API documentation with Doxygen"
-            VERBATIM
-    )
-    # This line ensures Doxygen runs only after pas2dox is built
-    #add_dependencies(docs pas2dox_executable) # Removed this line as pas2dox_executable is now a library
-
-
-    # Optionally, make documentation a dependency of your main target
-    # add_dependencies(KayteIDE docs)
-
+    if(EXISTS "${DOXYFILE_IN}")
+        configure_file(${DOXYFILE_IN} ${DOXYFILE_OUT} @ONLY)
+        add_custom_target(docs ALL
+                COMMAND ${DOXYGEN_EXECUTABLE} ${DOXYFILE_OUT}
+                WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+                COMMENT "Generating API documentation with Doxygen"
+                VERBATIM
+        )
+    else()
+        message(WARNING "Doxyfile.in not found – skipping doc target.")
+    endif()
 else()
-    message(WARNING "Doxygen not found. Documentation will not be generated.")
+    message(STATUS "Doxygen not found – documentation target disabled.")
 endif()
 
-# Create the executable target.
-# For Android, `qt_add_executable` understands `QT_ANDROID_PACKAGE_SOURCE_DIR`.
+# ─── KayteIDE executable ──────────────────────────────────────────────────────
 qt_add_executable(${PROJECT_NAME}
         ${PROJECT_SOURCES}
+        ${PROJECT_HEADERS}
         ${PROJECT_FORMS}
         ${PROJECT_RESOURCES}
 )
 
-# --- Android specific target properties ---
-if (ANDROID)
-    set_target_properties(${PROJECT_NAME} PROPERTIES
-            QT_ANDROID_PACKAGE_SOURCE_DIR "${ANDROID_PACKAGE_SOURCE_DIR}"
-            # Optional Android-specific properties for release builds (requires keystore setup)
-            # QT_ANDROID_PACKAGE_SIGNING_KEYSTORE "/path/to/your/debug.keystore"
-            # QT_ANDROID_PACKAGE_SIGNING_KEYSTORE_PASSWORD "android"
-            # QT_ANDROID_PACKAGE_SIGNING_KEY_ALIAS "androiddebugkey"
-            # QT_ANDROID_PACKAGE_SIGNING_KEY_PASSWORD "android"
-            QT_ANDROID_PACKAGE_APPLICATION_LABEL "KayteIDE for Android"
-            # You might need to specify exact build tools/cmake/ndk versions used by your Android SDK/NDK setup
-            # QT_ANDROID_PACKAGE_SDK_BUILD_TOOLS_VERSION "33.0.0"
-            # QT_ANDROID_PACKAGE_SDK_CMAKE_VERSION "3.22.1"
-            # QT_ANDROID_PACKAGE_SDK_NDK_GRADLE_VERSION "23.1.7779620"
-    )
-    # Link AndroidExtras if using Android-specific Qt APIs
-    target_link_libraries(${PROJECT_NAME} PRIVATE Qt6::AndroidExtras)
+target_include_directories(${PROJECT_NAME}
+        PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/plugins/project
+        ${GIT_CLIENT_DIR}/include
+        ${SVN_CLIENT_DIR}
+        ${iconfontcppheaders_SOURCE_DIR}
+)
 
-    # Disable macOS-specific bundle properties for Android builds
-    set_target_properties(${PROJECT_NAME} PROPERTIES MACOSX_BUNDLE FALSE)
-endif()
-# ------------------------------------------
-
-# --- Link POSIX threads library conditionally (for non-Android Linux/macOS) ---
-if (NOT ANDROID AND (CMAKE_SYSTEM_NAME MATCHES "Darwin" OR CMAKE_SYSTEM_NAME MATCHES "Linux"))
-    target_link_libraries(${PROJECT_NAME} PRIVATE pthread)
-endif()
-# ---------------------------------------------------------------------------------
-
-# --- macOS Specific Properties (ensure not applied for Android) ---
-if (APPLE AND NOT ANDROID)
-    set(MACOS_BUNDLE_ICON_FILE "${CMAKE_SOURCE_DIR}/resources/kayte.icns")
-    set_target_properties(${PROJECT_NAME} PROPERTIES
-            MACOSX_BUNDLE TRUE
-            MACOSX_BUNDLE_ICON_FILE "${MACOS_BUNDLE_ICON_FILE}"
-            MACOSX_BUNDLE_GUI_IDENTIFIER "com.kd.kayteide"
-            MACOSX_BUNDLE_INFO_PLIST "${CMAKE_SOURCE_DIR}/resources/Info.plist"
-    )
-    set_source_files_properties(resources/kayte.icns PROPERTIES XCODE_EXPLICIT_FILE_TYPE .icns)
-endif()
-
-# Link the necessary Qt libraries and pas2dox_lib to your executable
 target_link_libraries(${PROJECT_NAME}
         PRIVATE
         Qt6::Core
         Qt6::Gui
         Qt6::Widgets
+        Qt6::Concurrent
+        Qt6::Network
+        KayteGitClient
+        KayteIDE::SvnClient
 )
 
-# Ensure KayteIDE can find the headers from pas2dox plugin
-#target_include_directories(${PROJECT_NAME} PRIVATE
-#        ${CMAKE_SOURCE_DIR}/plugins/pas2dox # To find pasdoxflexlexer.h and globals.h
-#)
-
-
-# Add compile definitions, typically for debug configurations
 target_compile_definitions(${PROJECT_NAME}
         PRIVATE
-        $<$<CONFIG:Debug>:QT_QML_DEBUG> # Adds QT_QML_DEBUG for Debug builds
+        $<$<CONFIG:Debug>:QT_QML_DEBUG>
+        KAYTEIDE_VERSION="${PROJECT_VERSION}"
 )
 
-# Set the output directory for the executable (for desktop builds)
-# For Android, output is handled by Android APK generation.
-if (NOT ANDROID)
+# ─── Android-specific properties ─────────────────────────────────────────────
+if(ANDROID)
+    set_target_properties(${PROJECT_NAME} PROPERTIES
+            QT_ANDROID_PACKAGE_SOURCE_DIR    "${ANDROID_PACKAGE_SOURCE_DIR}"
+            QT_ANDROID_PACKAGE_APPLICATION_LABEL "KayteIDE"
+            MACOSX_BUNDLE FALSE
+    )
+endif()
+
+# ─── POSIX threads ────────────────────────────────────────────────────────────
+if(NOT ANDROID AND CMAKE_SYSTEM_NAME MATCHES "Darwin|Linux")
+    find_package(Threads REQUIRED)
+    target_link_libraries(${PROJECT_NAME} PRIVATE Threads::Threads)
+endif()
+
+# ─── macOS bundle (KayteIDE) ──────────────────────────────────────────────────
+if(APPLE AND NOT ANDROID)
+    set_target_properties(${PROJECT_NAME} PROPERTIES
+            MACOSX_BUNDLE                TRUE
+            MACOSX_BUNDLE_ICON_FILE      "kayte.icns"
+            MACOSX_BUNDLE_GUI_IDENTIFIER "com.ringsce.kayteide"
+            MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
+            MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
+            MACOSX_BUNDLE_INFO_PLIST     "${CMAKE_SOURCE_DIR}/resources/Info.plist"
+    )
+    set_source_files_properties(resources/kayte.icns
+            PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+
+    add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E make_directory
+            "$<TARGET_BUNDLE_CONTENT_DIR:${PROJECT_NAME}>/tools/sdk/usr/bin"
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "$<TARGET_FILE:${PROJECT_NAME}>"
+            "$<TARGET_BUNDLE_CONTENT_DIR:${PROJECT_NAME}>/tools/sdk/usr/bin/kayte"
+            COMMAND chmod +x
+            "$<TARGET_BUNDLE_CONTENT_DIR:${PROJECT_NAME}>/tools/sdk/usr/bin/kayte"
+            COMMENT "Installing kayte tool inside app bundle"
+            VERBATIM
+    )
+
+    set(DMG_SCRIPT "${CMAKE_SOURCE_DIR}/create_dmg.sh")
+    if(EXISTS "${DMG_SCRIPT}")
+        add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
+                COMMAND ${DMG_SCRIPT}
+                "${CMAKE_BINARY_DIR}/bin"
+                "${CMAKE_SOURCE_DIR}/resources/dmg_background.png"
+                COMMENT "Creating macOS DMG installer"
+                VERBATIM
+        )
+    endif()
+endif()
+
+# ─── Output directory ─────────────────────────────────────────────────────────
+if(NOT ANDROID)
     set_target_properties(${PROJECT_NAME} PROPERTIES
             RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
     )
 endif()
 
-# Sanitizers and debug flags (typically for desktop development)
-# You might want to conditionalize these more strictly for release builds or specific platforms
-if (NOT ANDROID) # Sanitizers are typically not used for Android release builds
-    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fsanitize=address -g")
-    set(CMAKE_LINKER_FLAGS "${CMAKE_LINKER_FLAGS} -fsanitize=address")
+# ═══════════════════════════════════════════════════════════════════════════════
+# Auto-Updater (KayteIDEUpdater) – built as part of the same cmake invocation
+# Sources live in updater/src/; resources in updater/resources/.
+# The updater shares libgit2, IconFontCppHeaders, KayteGitClient, and
+# KayteSvnClient that were already fetched/built above – no duplication.
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# ─── Updater Font Awesome resource stub ───────────────────────────────────────
+# The updater has its own .qrc so it can be distributed independently.
+set(UPDATER_FA_QRC "${UPDATER_DIR}/resources/resources.qrc")
+set(UPDATER_FA_TTF "${UPDATER_DIR}/resources/fonts/fa-solid-900.ttf")
+
+if(NOT EXISTS "${UPDATER_FA_QRC}")
+    message(STATUS "Creating stub updater/resources/resources.qrc")
+    file(MAKE_DIRECTORY "${UPDATER_DIR}/resources")
+    file(WRITE "${UPDATER_FA_QRC}"
+        "<!DOCTYPE RCC>\n"
+        "<RCC version=\"1.0\">\n"
+        "  <!-- Place fa-solid-900.ttf in updater/resources/fonts/ to enable FA icons. -->\n"
+        "  <qresource/>\n"
+        "</RCC>\n"
+    )
 endif()
 
-# --- Custom Target for DMG Creation (macOS only, and not Android) ---
-if (APPLE AND NOT ANDROID)
-    # Define the path to your DMG creation script
-    set(DMG_SCRIPT "${CMAKE_SOURCE_DIR}/create_dmg.sh")
-    set(DMG_BACKGROUND_IMAGE "${CMAKE_SOURCE_DIR}/resources/dmg_background.png") # Optional background image
+if(EXISTS "${UPDATER_FA_TTF}")
+    file(WRITE "${UPDATER_FA_QRC}"
+        "<!DOCTYPE RCC>\n"
+        "<RCC version=\"1.0\">\n"
+        "  <qresource>\n"
+        "    <file alias=\"fa-solid-900.ttf\">fonts/fa-solid-900.ttf</file>\n"
+        "  </qresource>\n"
+        "</RCC>\n"
+    )
+endif()
 
-    # Get the full path to the *built application bundle's containing directory*
-    get_target_property(APP_BUNDLE_OUTPUT_DIR ${PROJECT_NAME} RUNTIME_OUTPUT_DIRECTORY)
+# ─── Updater sources ──────────────────────────────────────────────────────────
+set(UPDATER_SOURCES
+        ${UPDATER_DIR}/src/main.cpp
+        ${UPDATER_DIR}/src/MainWindow.cpp
+        ${UPDATER_DIR}/src/UpdateChecker.cpp
+        ${UPDATER_DIR}/src/BuildManager.cpp
+        ${UPDATER_DIR}/src/LogWidget.cpp
+)
 
-    add_custom_command(
-            TARGET ${PROJECT_NAME} POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E echo "Running DMG creation script..."
-            # Pass the directory containing the .app bundle as the first argument to the script
-            COMMAND ${DMG_SCRIPT} "${APP_BUNDLE_OUTPUT_DIR}" "${DMG_BACKGROUND_IMAGE}"
-            COMMENT "Creating macOS DMG installer"
+set(UPDATER_HEADERS
+        ${UPDATER_DIR}/src/MainWindow.h
+        ${UPDATER_DIR}/src/UpdateChecker.h
+        ${UPDATER_DIR}/src/BuildManager.h
+        ${UPDATER_DIR}/src/LogWidget.h
+)
+
+# ─── Updater executable ───────────────────────────────────────────────────────
+qt_add_executable(KayteIDEUpdater
+        ${UPDATER_SOURCES}
+        ${UPDATER_HEADERS}
+        ${UPDATER_FA_QRC}
+)
+
+target_include_directories(KayteIDEUpdater
+        PRIVATE
+        ${UPDATER_DIR}/src
+        ${iconfontcppheaders_SOURCE_DIR}
+        ${GIT_CLIENT_DIR}/include
+        ${SVN_CLIENT_DIR}
+)
+
+target_link_libraries(KayteIDEUpdater
+        PRIVATE
+        Qt6::Core
+        Qt6::Gui
+        Qt6::Widgets
+        Qt6::Concurrent
+        Qt6::Network
+        KayteGitClient
+        KayteIDE::SvnClient
+)
+
+target_compile_definitions(KayteIDEUpdater
+        PRIVATE
+        KAYTEIDE_REPO_URL="https://github.com/ringsce/kayteide.git"
+        KAYTEIDE_API_URL="https://api.github.com/repos/ringsce/kayteide"
+        KAYTEIDE_VERSION="${PROJECT_VERSION}"
+        $<$<CONFIG:Debug>:QT_QML_DEBUG>
+)
+
+# POSIX threads for updater
+if(NOT ANDROID AND CMAKE_SYSTEM_NAME MATCHES "Darwin|Linux")
+    target_link_libraries(KayteIDEUpdater PRIVATE Threads::Threads)
+endif()
+
+# macOS bundle for updater
+if(APPLE AND NOT ANDROID)
+    set_target_properties(KayteIDEUpdater PROPERTIES
+            MACOSX_BUNDLE                TRUE
+            MACOSX_BUNDLE_GUI_IDENTIFIER "com.ringsce.kayteide.updater"
+            MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
+            MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
+    )
+    # After KayteIDE is bundled, embed the updater inside it so users can
+    # launch it from KayteIDE's Help menu or run it standalone.
+    add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E make_directory
+            "$<TARGET_BUNDLE_CONTENT_DIR:${PROJECT_NAME}>/MacOS"
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "$<TARGET_FILE:KayteIDEUpdater>"
+            "$<TARGET_BUNDLE_CONTENT_DIR:${PROJECT_NAME}>/MacOS/KayteIDEUpdater"
+            COMMENT "Embedding KayteIDEUpdater inside KayteIDE.app bundle"
             VERBATIM
     )
 endif()
 
-# --- CPack Configuration for Debian and RPM Packages ---
-# Only configure for non-Android and Linux builds
-if (NOT ANDROID AND UNIX AND NOT APPLE)
+# Output directory for updater binary
+if(NOT ANDROID)
+    set_target_properties(KayteIDEUpdater PROPERTIES
+            RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
+    )
+endif()
 
-    # We will install the main executable to /usr/bin
-    install(TARGETS ${PROJECT_NAME}
-            RUNTIME DESTINATION bin)
+# ─── Sanitizers (both targets) ────────────────────────────────────────────────
+option(ENABLE_ASAN "Enable AddressSanitizer" OFF)
+if(ENABLE_ASAN AND NOT ANDROID)
+    foreach(_t ${PROJECT_NAME} KayteIDEUpdater KayteGitClient KayteSvnClient)
+        target_compile_options(${_t} PRIVATE -fsanitize=address -g)
+        target_link_options(${_t}    PRIVATE -fsanitize=address)
+    endforeach()
+endif()
 
-    # Add an install command for a desktop file and icon
-    install(FILES "${CMAKE_SOURCE_DIR}/resources/kayteide.desktop" DESTINATION "share/applications")
-    install(FILES "${CMAKE_SOURCE_DIR}/resources/kayte.png" DESTINATION "share/icons")
+# ─── CPack – DEB + RPM (Linux desktop only) ───────────────────────────────────
+if(NOT ANDROID AND UNIX AND NOT APPLE)
+    include(GNUInstallDirs)
 
-    # --- Debian Package Configuration ---
+    install(TARGETS ${PROJECT_NAME} KayteIDEUpdater
+            RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+
+    install(FILES
+            "${CMAKE_SOURCE_DIR}/resources/kayteide.desktop"
+            DESTINATION "${CMAKE_INSTALL_DATADIR}/applications")
+    install(FILES
+            "${CMAKE_SOURCE_DIR}/resources/kayte.png"
+            DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/256x256/apps")
+
+    # Optional updater .desktop entry
+    if(EXISTS "${CMAKE_SOURCE_DIR}/resources/kayteide-updater.desktop")
+        install(FILES "${CMAKE_SOURCE_DIR}/resources/kayteide-updater.desktop"
+                DESTINATION "${CMAKE_INSTALL_DATADIR}/applications")
+    endif()
+
+    set(CPACK_PACKAGE_NAME              "kayteide")
+    set(CPACK_PACKAGE_VERSION           "${PROJECT_VERSION}")
+    set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "KayteIDE – The Kayte Language IDE")
+    set(CPACK_PACKAGE_VENDOR            "ringsce")
+    set(CPACK_PACKAGE_CONTACT           "contact@ringsce.com")
+    set(CPACK_PACKAGE_HOMEPAGE_URL      "https://ringsce.com")
+    set(CPACK_RESOURCE_FILE_LICENSE     "${CMAKE_SOURCE_DIR}/LICENSE")
+
+    # Debian
     set(CPACK_GENERATOR "DEB")
-    set(CPACK_PACKAGE_NAME "kayteide")
-    set(CPACK_PACKAGE_VERSION "0.1.0")
-    set(CPACK_PACKAGE_DESCRIPTION "KayteIDE, a simple IDE for Pascal and C++")
-    set(CPACK_PACKAGE_VENDOR "Your Name or Company")
-    set(CPACK_PACKAGE_CONTACT "your.email@example.com")
-    set(CPACK_DEBIAN_PACKAGE_HOMEPAGE "https://www.yourproject.com")
+    set(CPACK_DEBIAN_PACKAGE_DEPENDS
+            "libqt6core6, libqt6gui6, libqt6widgets6, libqt6network6, libgit2-1.5 | libgit2-dev, subversion, git, cmake")
+    set(CPACK_DEBIAN_PACKAGE_SECTION    "devel")
 
-    # --- RPM Package Configuration ---
-    # Set CPack generator to include RPM
-    set(CPACK_GENERATOR "${CPACK_GENERATOR};RPM")
-    set(CPACK_RPM_PACKAGE_NAME "kayteide")
-    set(CPACK_RPM_PACKAGE_VERSION "0.1.0")
-    set(CPACK_RPM_PACKAGE_SUMMARY "A simple IDE for Pascal and C++")
-    set(CPACK_RPM_PACKAGE_GROUP "Development/Tools") # Common RPM group for development tools
-    set(CPACK_RPM_PACKAGE_VENDOR "Your Name or Company")
-    set(CPACK_RPM_PACKAGE_LICENSE "MIT")
-    set(CPACK_RPM_PACKAGE_URL "https://www.yourproject.com")
+    # RPM
+    list(APPEND CPACK_GENERATOR "RPM")
+    set(CPACK_RPM_PACKAGE_LICENSE       "MIT")
+    set(CPACK_RPM_PACKAGE_GROUP         "Development/Tools")
+    set(CPACK_RPM_PACKAGE_REQUIRES      "qt6-qtbase, libgit2, subversion, git, cmake")
+    set(CPACK_RPM_PACKAGE_URL           "https://ringscejs.gleentech.com")
 
-    # Include CPack
     include(CPack)
 endif()

@@ -103,14 +103,17 @@ uses
   cl_view,
   cl_fx,
   cl_scrn,
-  {$IFDEF WIN32}
-  cd_win,
+  {$IFDEF MSWINDOWS}
   sys_win,
   vid_dll,
   {$ELSE}
-  cd_sdl,
+  {$IFDEF DARWIN}
+  sys_mac,
+  vid_macos,
+  {$ELSE}
   sys_linux,
   vid_so,
+  {$ENDIF}
   {$ENDIF}
   net_chan,
   SysUtils,
@@ -215,7 +218,7 @@ var
 begin
   if (Cmd_Argc() <> 2) then
   begin
-    Com_Printf('Usage: download <filename>'#10);
+    Com_Printf('Usage: download <filename>'#10, []);
     exit;
   end;
 
@@ -223,14 +226,14 @@ begin
 
   if (strstr(filename, '..') <> nil) then
   begin
-    Com_Printf('Refusing to download a path with ..'#10);
+    Com_Printf('Refusing to download a path with ..'#10, []);
     exit;
   end;
 
   if (FS_LoadFile(filename, nil) <> -1) then
   begin
     // it exists, no need to download
-    Com_Printf('File already exists.'#10);
+    Com_Printf('File already exists.'#10, []);
     exit;
   end;
 
@@ -291,7 +294,7 @@ begin
   percent := MSG_ReadByte(net_message);
   if (size = -1) then
   begin
-    Com_Printf('Server does not have this file.'#10);
+    Com_Printf('Server does not have this file.'#10, []);
     if (cls.download > 0) then
     begin
       // if here, we tried to resume a file but the server said no
@@ -320,7 +323,7 @@ begin
     end;
   end;
 
-  FileWrite(cls.download, Pointer(Cardinal(net_message.data) + net_message.readcount)^, size);
+  FileWrite(cls.download, Pointer(PtrUInt(net_message.data) + net_message.readcount)^, size);
   net_message.readcount := net_message.readcount + size;
 
   if (percent <> 100) then
@@ -352,7 +355,7 @@ begin
     CL_DownloadFileName(newn, sizeof(newn), cls.downloadname);
     r := renamefile(oldn, newn);
     if (not r) then
-      Com_Printf('failed to rename.'#10);
+      Com_Printf('failed to rename.'#10, []);
 
     cls.download := 0;
     cls.downloadpercent := 0;
@@ -425,7 +428,7 @@ begin
   else
   begin
     // seperate the printfs so the server message can have a color
-    Com_Printf(#10#10#29#30#30#30#30#30#30#30#30#30#30#30#30#30#30#30#30#30#30#30#30#30#30#30#30#30#30#30#30#30#30#30#30#30#30#30#31#10#10);
+    Com_Printf(#10#10#29#30#30#30#30#30#30#30#30#30#30#30#30#30#30#30#30#30#30#30#30#30#30#30#30#30#30#30#30#30#30#30#30#30#30#30#31#10#10, []);
     Com_Printf('%s%s'#10, [#2, str]);
 
     // need to prep refresh at next oportunity
@@ -612,17 +615,16 @@ begin
   strncpy(olds, cl.configstrings[i], sizeof(olds));
   olds[sizeof(olds) - 1] := #0;
 
-  strcpy(cl.configstrings[i], s);
+  // s comes straight off the wire with no length cap (MSG_ReadString allows
+  // up to ~2047 bytes) - truncate instead of strcpy'ing into the MAX_QPATH
+  // (64-byte) configstrings slot, or a malicious server overflows it.
+  strncpy(cl.configstrings[i], s, sizeof(cl.configstrings[i]) - 1);
+  cl.configstrings[i][sizeof(cl.configstrings[i]) - 1] := #0;
 
   // do something apropriate
 
   if (i >= CS_LIGHTS) and (i < CS_LIGHTS + MAX_LIGHTSTYLES) then
     CL_SetLightstyle(i - CS_LIGHTS)
-  else if (i = CS_CDTRACK) then
-  begin
-    if (cl.refresh_prepped) then
-      CDAudio_Play(StrToInt(cl.configstrings[CS_CDTRACK]), true);
-  end
   else if (i >= CS_MODELS) and (i < CS_MODELS + MAX_MODELS) then
   begin
     if (cl.refresh_prepped) then
@@ -748,7 +750,7 @@ begin
   if (cl_shownet^.value = 1) then
     Com_Printf('%i ', [net_message.cursize])
   else if (cl_shownet^.value >= 2) then
-    Com_Printf('------------------'#10);
+    Com_Printf('------------------'#10, []);
 
   //
   // parse the message
@@ -788,7 +790,7 @@ begin
 
       svc_reconnect:
         begin
-          Com_Printf('Server disconnected, reconnecting'#10);
+          Com_Printf('Server disconnected, reconnecting'#10, []);
           if (cls.download > 0) then
           begin
             //ZOID, close download

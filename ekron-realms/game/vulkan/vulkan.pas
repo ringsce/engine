@@ -60,32 +60,35 @@ uses
 {$ENDIF}
 
 {$IFDEF VK_USE_PLATFORM_XLIB_KHR}
-//<X11/Xlib.h>;
+type
+  PDisplay  = Pointer;
+  TWindow   = NativeUInt;
+  TVisualID = NativeUInt;
 {$ENDIF}
 
-{$IFDEF VK_USE_PLATFORM_XCB_KHR}
-//<xcb/xcb.h>;
-{$ENDIF}
-
-{$IFDEF VK_USE_PLATFORM_ANDROID_KHR}
-  VulkanLibName = 'libvulkan.so';
-{$ENDIF}
-{$IFDEF VK_USE_PLATFORM_MIR_KHR}
-  //VulkanLibName = '';
-{$ENDIF}
-{$IFDEF VK_USE_PLATFORM_WAYLAND_KHR}
-  VulkanLibName = 'libvulkan.so.1';
-{$ENDIF}
 {$IFDEF VK_USE_PLATFORM_WIN32_KHR}
 const
-  //VulkanLibName = 'vulkan-1-1-0-2-0.dll';
   VulkanLibName = 'vulkan-1.dll';
 {$ENDIF}
 {$IFDEF VK_USE_PLATFORM_XLIB_KHR}
+const
   VulkanLibName = 'libvulkan.so';
 {$ENDIF}
 {$IFDEF VK_USE_PLATFORM_XCB_KHR}
+const
   VulkanLibName = 'libvulkan.so';
+{$ENDIF}
+{$IFDEF VK_USE_PLATFORM_ANDROID_KHR}
+const
+  VulkanLibName = 'libvulkan.so';
+{$ENDIF}
+{$IFDEF VK_USE_PLATFORM_WAYLAND_KHR}
+const
+  VulkanLibName = 'libvulkan.so.1';
+{$ENDIF}
+{$IFDEF DARWIN}
+const
+  VulkanLibName = 'libMoltenVK.dylib';
 {$ENDIF}
 
 type
@@ -133,6 +136,9 @@ function VK_VERSION_PATCH(version: Cardinal): Integer;
 
 const
   VK_NULL_HANDLE = 0;
+  VK_API_VERSION_1_0 = (1 shl 22) or (0 shl 12) or 0;
+  VK_API_VERSION_1_1 = (1 shl 22) or (1 shl 12) or 0;
+  VK_API_VERSION_1_2 = (1 shl 22) or (2 shl 12) or 0;
         
 
 {
@@ -3991,7 +3997,7 @@ const
 type
   PPVkSurfaceKHR = ^PVkSurfaceKHR;
   PVkSurfaceKHR = ^TVkSurfaceKHR;
-  VkSurfaceKHR = pointer;
+  VkSurfaceKHR = PtrUInt;
   TVkSurfaceKHR = VkSurfaceKHR;
 
 const
@@ -5021,8 +5027,10 @@ begin
     vkCmdEndRenderPass := TvkCmdEndRenderPass(vulkanGetProcAddress('vkCmdEndRenderPass', Vulkan_LibHandle));
     vkCmdExecuteCommands := TvkCmdExecuteCommands(vulkanGetProcAddress('vkCmdExecuteCommands', Vulkan_LibHandle));
 
+    {$IFDEF VK_USE_PLATFORM_WIN32_KHR}
     vkCreateWin32SurfaceKHR := TvkCreateWin32SurfaceKHR(vulkanGetProcAddress('vkCreateWin32SurfaceKHR', Vulkan_LibHandle));
     vkGetPhysicalDeviceWin32PresentationSupportKHR := TvkGetPhysicalDeviceWin32PresentationSupportKHR(vulkanGetProcAddress('vkGetPhysicalDeviceWin32PresentationSupportKHR', Vulkan_LibHandle));
+    {$ENDIF}
 
     Result := True;
   end;

@@ -1,0 +1,50 @@
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+}
+
+android {
+    namespace 'com.pedro.cardgame'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.pedro.cardgame"
+        // Keep in sync with build_android.sh's <uses-sdk> - both should
+        // match the project's iOS 18+ / Android 22+ minimum targets.
+        minSdk 22
+        targetSdk 34
+        versionCode 1
+        versionName "1.0"
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = '17'
+    }
+
+    // build_android.sh compiles projects/ccg_sdl.lpr into
+    // libcardgamesdl.so (see SHARED_LIB_NAME there) and is expected to drop
+    // it here before `./gradlew assembleDebug` is run - see that script's
+    // final packaging step.
+    sourceSets {
+        main {
+            jniLibs.srcDirs = ['src/main/jniLibs']
+        }
+    }
+}
+
+dependencies {
+    // Play Games Services v2 sign-in, used by
+    // MainActivity.kt/platformauth_android.inc.
+    implementation 'com.google.android.gms:play-services-games-v2:20.1.2'
+    implementation 'androidx.appcompat:appcompat:1.7.0'
+}

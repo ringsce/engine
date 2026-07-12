@@ -159,6 +159,7 @@ implementation
 
 uses
   cvar,
+  Common,
   files;
 
 // cmd.c -- Quake script command processing module
@@ -403,7 +404,7 @@ Other commands are added late, after all initialization is complete.
 ===============
 *)
 
-procedure Cbuf_AddEarlyCommands(clear: qboolean);
+procedure Cbuf_AddEarlyCommands(clear: q_shared.qboolean); cdecl;
 var
   i: Integer;
   s: PChar;
@@ -441,7 +442,7 @@ will keep the demoloop from immediately starting
 =================
 *)
 
-function Cbuf_AddLateCommands: qboolean;
+function Cbuf_AddLateCommands: q_shared.qboolean; cdecl;
 var
   i, j: Integer;
   s: Integer;
@@ -521,6 +522,7 @@ procedure Cmd_Exec_f; cdecl;
 var
   f, f2: PChar;
   len: Integer;
+  argv1: PChar;
 begin
   if Cmd_Argc <> 2 then
   begin
@@ -528,13 +530,14 @@ begin
     Exit;
   end;
 
-  len := FS_LoadFile(Cmd_Argv(1), @f);
+  argv1 := Cmd_Argv(1);
+  len := FS_LoadFile(argv1, @f);
   if f = nil then
   begin
-    Com_Printf('couldn''t exec %s'#10, [Cmd_Argv(1)]);
+    Com_Printf('couldn''t exec %s'#10, [argv1]);
     Exit;
   end;
-  Com_Printf('execing %s'#10, [Cmd_Argv(1)]);
+  Com_Printf('execing %s'#10, [argv1]);
 
   // the file doesn't have a trailing 0, so we need to copy it off
   f2 := Z_Malloc(len + 1);
@@ -663,7 +666,7 @@ var
   ============
   *)
 
-function Cmd_Argc: Integer; cdecl;
+function Cmd_Argc: Integer; cdecl{$IFDEF DARWIN}; public name '_Cmd_Argc'{$ELSE}; public name 'Cmd_Argc'{$ENDIF};
 begin
   Result := cmd_argc_;
 end;
@@ -674,7 +677,7 @@ Cmd_Argv
 ============
 *)
 
-function Cmd_Argv(arg: Integer): PChar;
+function Cmd_Argv(arg: Integer): PChar; cdecl{$IFDEF DARWIN}; public name '_Cmd_Argv'{$ELSE}; public name 'Cmd_Argv'{$ENDIF};
 begin
   if arg >= cmd_argc_ then
     Result := cmd_null_string
@@ -790,7 +793,7 @@ $Cvars will be expanded unless they are in a quoted token
 ============
 *)
 
-procedure Cmd_TokenizeString(text_: PChar; macroExpand: qboolean);
+procedure Cmd_TokenizeString(text_: PChar; macroExpand: q_shared.qboolean); cdecl;
 var
   i: Integer;
   com_token: PChar;
@@ -860,7 +863,7 @@ Cmd_AddCommand
 ============
 *)
 
-procedure Cmd_AddCommand(cmd_name: PChar; function_: tcdeclproc); cdecl;
+procedure Cmd_AddCommand(cmd_name: PChar; function_: tcdeclproc); cdecl{$IFDEF DARWIN}; public name '_Cmd_AddCommand'{$ELSE}; public name 'Cmd_AddCommand'{$ENDIF};
 var
   cmd: cmd_function_p;
 begin
@@ -928,7 +931,7 @@ Cmd_Exists
 ============
 *)
 
-function Cmd_Exists(cmd_name: PChar): qboolean;
+function Cmd_Exists(cmd_name: PChar): q_shared.qboolean; cdecl;
 var
   cmd: cmd_function_p;
 begin

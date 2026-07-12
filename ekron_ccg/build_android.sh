@@ -4,10 +4,13 @@
 # ⚠️ YOU MUST CUSTOMIZE THESE VALUES ⚠️
 
 # Your Project and Game Info
-FPC_PROJECT="ccg_sdl.lpr"
+# Paths below are relative to the repo root, not projects/ - everything
+# else in this script (SDK/NDK under ./android-env, build output under
+# ./android-build) already assumes the repo root as the working directory.
+FPC_PROJECT="projects/ccg_sdl.lpr"
 APP_NAME="CardGameSDL"
 BUNDLE_ID="com.pedro.cardgame"
-ASSETS_DIR="assets"
+ASSETS_DIR="projects/assets"
 OUTPUT_APK_NAME="${APP_NAME}.apk"
 
 # Android Versions and Tools
@@ -18,11 +21,9 @@ FPC_TARGET_CPU="aarch64"
 FPC_TARGET_OS="android"
 SDL_LIB_DIR="./android-libs/${FPC_TARGET_CPU}" # Directory for precompiled SDL static libraries (e.g., libSDL2.a)
 
-# Key Signing Info (Required for APK installation)
-KEYSTORE_PATH="debug.keystore"
-KEY_ALIAS="androiddebugkey"
-KEY_PASS="android"
-STORE_PASS="android"
+# Debug-signing is now handled by the Android Gradle Plugin's own
+# auto-generated debug keystore (see android/); no manual keytool/apksigner
+# step is needed for `./gradlew assembleDebug`.
 
 # --- Setup Paths (Relative to script execution) ---
 ANDROID_ROOT="$PWD/android-env"
@@ -431,23 +432,28 @@ echo "  Sysroot: $ANDROID_SYSROOT"
 echo "  Lib path: $ANDROID_LIB_PATH"
 echo "  Compiler: $CC"
 
-# FPC Flags for Android cross-compilation
-# -Paarch64: Target ARM64 processor (use aarch64, not arm64)
-# -Tandroid: Target Android OS
-# -CfVFPV3: Use VFPv3 floating point
-# -XR: Set sysroot
-# -Fl: Add library search path
-# -FD: Set cross-binutils directory
+# -Paarch64/-Tandroid target ARM64 Android. -XR sets the sysroot, -Fl adds
+# a library search path, -FD points at the cross-binutils dir. -CfVFP is
+# the only valid -Cf value for aarch64 (the -CfVFPV3 this used to pass
+# isn't a real option and fails outright).
+#
+# No -Xc: ccg_sdl.lpr declares itself a `library` under {$IFDEF ANDROID}
+# with an exported SDL_main, which is what actually makes this a
+# JNI-callable .so - -Xc alone just forces a `program` into shared-object
+# shape with no entry point SDLActivity can call into.
+#
+# No -WD either: `-W<x>` sub-flags are target-specific, and -WD isn't one
+# of the ones -Tandroid supports (see `fpc -Tandroid -h`).
 fpc -Paarch64 -Tandroid \
-    -CfVFPV3 \
+    -CfVFP \
     -XR"${ANDROID_SYSROOT}" \
     -Fl"${ANDROID_LIB_PATH}" \
     -Fl"${SDL_LIB_DIR}" \
     -FD"${NDK_BIN}" \
-    -O2 -WD -Xs -Fu. \
+    -O2 -Xs -Fu. -Fu./projects -Fu./tools/SDL2-for-Pascal/units \
     -k-L"${ANDROID_LIB_PATH}" \
     -k-lSDL2 -k-lSDL2_image -k-lSDL2_ttf \
-    -Xc -o"${SHARED_LIB_PATH}" \
+    -o"${SHARED_LIB_PATH}" \
     "${FPC_PROJECT}"
 
 if [ $? -ne 0 ]; then
@@ -464,110 +470,55 @@ fi
 
 echo "Shared library created: ${SHARED_LIB_PATH}"
 
-# 5. Generate Android Packaging Files
+# 5. Hand the native library to the Gradle project and build the APK
 # --------------------------------------------------
-echo "--- 5. Generating Minimal Android Packaging Files ---"
+# The hand-rolled aapt/zip/apksigner/zipalign pipeline that used to live
+# here never actually worked: it declared org.libsdl.app.SDLActivity as the
+# launcher activity but compiled no Java and packaged no classes.dex, so
+# the APK had no code to run. Real Java (Play Games sign-in, SDLActivity's
+# JNI glue) needs a real build system to pull in dependencies like Play
+# Services - see android/ (a Gradle project) instead.
+echo "--- 5. Building the APK via Gradle (android/) ---"
 
-mkdir -p "${BUILD_DIR}/src"
-mkdir -p "${BUILD_DIR}/res/values"
-mkdir -p "${BUILD_DIR}/assets"
-rm -rf "${BUILD_DIR}/classes"
+ANDROID_GRADLE_DIR="$PWD/android"
 
-# 4.1. Android Manifest
-cat > "${BUILD_DIR}/AndroidManifest.xml" <<EOF
-<?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="${BUNDLE_ID}"
-    android:versionCode="1"
-    android:versionName="1.0">
+mkdir -p "${ANDROID_GRADLE_DIR}/app/src/main/jniLibs/arm64-v8a"
+cp "${SHARED_LIB_PATH}" "${ANDROID_GRADLE_DIR}/app/src/main/jniLibs/arm64-v8a/"
+echo "Copied ${SHARED_LIB_NAME} into ${ANDROID_GRADLE_DIR}/app/src/main/jniLibs/arm64-v8a/"
 
-    <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="${SDK_VERSION}" />
-    <uses-feature android:glEsVersion="0x00020000" android:required="true" />
-    <uses-permission android:name="android.permission.INTERNET" />
-    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
-
-    <application
-        android:label="@string/app_name"
-        android:icon="@drawable/ic_launcher"
-        android:theme="@android:style/Theme.NoTitleBar.Fullscreen"
-        android:allowBackup="true">
-        <activity android:name="org.libsdl.app.SDLActivity"
-                  android:label="@string/app_name"
-                  android:configChanges="keyboard|keyboardHidden|orientation|screenSize"
-                  android:launchMode="singleTask">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity>
-    </application>
-</manifest>
-EOF
-
-# 4.2. String Resources
-cat > "${BUILD_DIR}/res/values/strings.xml" <<EOF
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="app_name">${APP_NAME}</string>
-</resources>
-EOF
-
-# 4.3. Copy Game Assets
 if [ -d "${ASSETS_DIR}" ]; then
-    cp -R "${ASSETS_DIR}" "${BUILD_DIR}/assets/"
-    echo "Assets copied to ${BUILD_DIR}/assets/"
+    mkdir -p "${ANDROID_GRADLE_DIR}/app/src/main/assets"
+    cp -R "${ASSETS_DIR}"/* "${ANDROID_GRADLE_DIR}/app/src/main/assets/"
+    echo "Assets copied to ${ANDROID_GRADLE_DIR}/app/src/main/assets/"
 else
     echo "Warning: Assets directory ${ASSETS_DIR} not found"
 fi
 
-# 6. Package and Sign APK
-# --------------------------------------------------
-echo "--- 6. Packaging and Signing APK ---"
-
-UNSIGNED_APK="${BUILD_DIR}/temp.unsigned.apk"
-ALIGNED_APK="${BUILD_DIR}/temp.aligned.apk"
-FINAL_APK="${BUILD_DIR}/${OUTPUT_APK_NAME}"
-
-# 5.1. Generate Debug Keystore if it doesn't exist
-if [ ! -f "$KEYSTORE_PATH" ]; then
-    echo "Generating debug keystore..."
-    keytool -genkey -v -keystore "$KEYSTORE_PATH" \
-        -alias "$KEY_ALIAS" -keyalg RSA -keysize 2048 -validity 10000 \
-        -storepass "$STORE_PASS" -keypass "$KEY_PASS" \
-        -dname "CN=Android Debug,O=Android,C=US"
+if [ ! -x "${ANDROID_GRADLE_DIR}/gradlew" ]; then
+    echo ""
+    echo "android/gradlew not found. This is expected on a fresh checkout:"
+    echo "  the Gradle wrapper jar (gradle/wrapper/gradle-wrapper.jar) is a"
+    echo "  compiled binary this script can't generate; open android/ in"
+    echo "  Android Studio once (it does this automatically), or run"
+    echo "  'gradle wrapper' from android/ if you have Gradle installed."
+    echo ""
+    exit 1
 fi
 
-# 5.2. Package (using aapt from build-tools)
-echo "Packaging resources and native libraries..."
-aapt package -f -M "${BUILD_DIR}/AndroidManifest.xml" \
-    -A "${BUILD_DIR}/assets" \
-    -S "${BUILD_DIR}/res" \
-    -I "$ANDROID_SDK/platforms/android-${SDK_VERSION}/android.jar" \
-    -F "${UNSIGNED_APK}" \
-    --auto-add-overlay
+cd "${ANDROID_GRADLE_DIR}"
+./gradlew assembleDebug
+GRADLE_STATUS=$?
+cd - > /dev/null
 
-# Add Native Library
-cd "${BUILD_DIR}"
-zip -r "temp.unsigned.apk" "libs"
-cd -
-
-# 5.3. Signing the APK
-echo "Signing APK..."
-apksigner sign --ks "$KEYSTORE_PATH" \
-    --ks-key-alias "$KEY_ALIAS" \
-    --ks-pass "pass:$STORE_PASS" \
-    --key-pass "pass:$KEY_PASS" \
-    --out "${ALIGNED_APK}" \
-    "${UNSIGNED_APK}"
-
-# 5.4. Aligning the APK
-echo "Aligning APK..."
-zipalign -f 4 "${ALIGNED_APK}" "${FINAL_APK}"
-rm "${UNSIGNED_APK}" "${ALIGNED_APK}"
+if [ $GRADLE_STATUS -ne 0 ]; then
+    echo ""
+    echo "Gradle build failed!"
+    exit 1
+fi
 
 echo "=================================================="
 echo "✅ BUILD SUCCESSFUL"
-echo "Final APK: ${FINAL_APK}"
+echo "APK: ${ANDROID_GRADLE_DIR}/app/build/outputs/apk/debug/app-debug.apk"
 echo "=================================================="
 
 # 7. VS Code Generator

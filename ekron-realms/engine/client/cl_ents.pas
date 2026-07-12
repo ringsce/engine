@@ -61,6 +61,7 @@ implementation
 
 uses
   Common,
+  CVar,
   CPas,
   net_chan,
   cl_scrn,
@@ -72,10 +73,14 @@ uses
   cl_parse,
   cl_newfx,
   cl_tent,
-  {$IFDEF WIN32}
+  {$IFDEF MSWINDOWS}
   vid_dll,
   {$ELSE}
+  {$IFDEF DARWIN}
+  vid_macos,
+  {$ELSE}
   vid_so,
+  {$ENDIF}
   {$ENDIF}
   cl_fx;
 
@@ -673,12 +678,12 @@ begin
   n := CS_PLAYERSKINS + ent.number - 1;
   if (cl.configstrings[n][0] <> #0) then
   begin
-    p := strchr(cl.configstrings[n], Byte('\'));
+    p := strchr(cl.configstrings[n], '\');
     if (p <> nil) then
     begin
       p := p + 1;
       strcpy(model, p);
-      p := strchr(model, Byte('/'));
+      p := strchr(model, '/');
       if (p <> nil) then
         p^ := #0;
     end;

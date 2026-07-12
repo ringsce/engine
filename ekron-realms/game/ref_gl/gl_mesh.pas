@@ -72,11 +72,11 @@ implementation
 uses
   CPas,
   sysutils,
-  OpenGL,
+  GL,
+  GLext,
   gl_local,
   gl_light,
   gl_rmain,
-  qgl_win,
   qgl_h;
 
 
@@ -99,7 +99,7 @@ begin
       Inc(i);
       Inc(v);
       Inc(ov);
-      lerp := Pointer(Cardinal(lerp) + 4 * sizeof(Single));
+      lerp := Pointer(PtrUInt(lerp) + 4 * sizeof(Single));
     end;
   end
   else
@@ -113,7 +113,7 @@ begin
       Inc(i);
       Inc(v);
       Inc(ov);
-      lerp := Pointer(Cardinal(lerp) + 4 * sizeof(Single));
+      lerp := Pointer(PtrUInt(lerp) + 4 * sizeof(Single));
     end;
   end;
 end;
@@ -165,7 +165,7 @@ begin
 
   // PMM - added double shell
   if (currententity^.flags and (RF_SHELL_RED or RF_SHELL_GREEN or RF_SHELL_BLUE or RF_SHELL_DOUBLE or RF_SHELL_HALF_DAM) <> 0) then
-    qglDisable(GL_TEXTURE_2D);
+    glDisable(GL_TEXTURE_2D);
 
   frontlerp := 1.0 - backlerp;
 
@@ -194,17 +194,17 @@ begin
 
   if (gl_vertex_arrays^.value <> 0) then
   begin
-    qglEnableClientState(GL_VERTEX_ARRAY);
-    qglVertexPointer(3, GL_FLOAT, 16, @s_lerped); // padded for SIMD
+    glEnableClientState(GL_VERTEX_ARRAY);
+    glVertexPointer(3, GL_FLOAT, 16, @s_lerped); // padded for SIMD
 
 //    if ( currententity->flags & ( RF_SHELL_RED | RF_SHELL_GREEN | RF_SHELL_BLUE ) )
     // PMM - added double damage shell
     if (currententity.flags and (RF_SHELL_RED or RF_SHELL_GREEN or RF_SHELL_BLUE or RF_SHELL_DOUBLE or RF_SHELL_HALF_DAM) <> 0) then
-      qglColor4f(shadelight[0], shadelight[1], shadelight[2], alpha)
+      glColor4f(shadelight[0], shadelight[1], shadelight[2], alpha)
     else
     begin
-      qglEnableClientState(GL_COLOR_ARRAY);
-      qglColorPointer(3, GL_FLOAT, 0, @colorArray);
+      glEnableClientState(GL_COLOR_ARRAY);
+      glColorPointer(3, GL_FLOAT, 0, @colorArray);
 
       //
       // pre light everything
@@ -219,8 +219,8 @@ begin
       end;
     end;
 
-    if Assigned(qglLockArraysEXT) then
-      qglLockArraysEXT(0, paliashdr^.num_xyz);
+    if Assigned(glLockArraysEXT) then
+      glLockArraysEXT(0, paliashdr^.num_xyz);
 
     while true do
     begin
@@ -233,11 +233,11 @@ begin
       if (count < 0) then
       begin
         count := -count;
-        qglBegin(GL_TRIANGLE_FAN);
+        glBegin(GL_TRIANGLE_FAN);
       end
       else
       begin
-        qglBegin(GL_TRIANGLE_STRIP);
+        glBegin(GL_TRIANGLE_STRIP);
       end;
 
       // PMM - added double damage shell
@@ -246,7 +246,7 @@ begin
         repeat
           index_xyz := PIntegerArray(order)[2];
           inc(order, 3);
-          qglVertex3fv(@s_lerped[index_xyz]);
+          glVertex3fv(@s_lerped[index_xyz]);
           dec(count);
         until (count = 0);
       end
@@ -254,22 +254,22 @@ begin
       begin
         repeat
           // texture coordinates come from the draw list
-          qglTexCoord2f(PSingleArray(order)[0], PSingleArray(order)[1]);
+          glTexCoord2f(PSingleArray(order)[0], PSingleArray(order)[1]);
           index_xyz := PIntegerArray(order)[2];
 
           inc(order, 3);
           // normals and vertexes come from the frame list
           // l = shadedots[verts[index_xyz].lightnormalindex];
-          // qglColor4f (l* shadelight[0], l*shadelight[1], l*shadelight[2], alpha);
-          qglArrayElement(index_xyz);
+          // glColor4f (l* shadelight[0], l*shadelight[1], l*shadelight[2], alpha);
+          glArrayElement(index_xyz);
           dec(count);
         until (count = 0);
       end;
-      qglEnd;
+      glEnd;
     end;
 
-    if Assigned(qglUnlockArraysEXT) then
-      qglUnlockArraysEXT;
+    if Assigned(glUnlockArraysEXT) then
+      glUnlockArraysEXT;
   end
   else
   begin
@@ -284,11 +284,11 @@ begin
       if (count < 0) then
       begin
         count := -count;
-        qglBegin(GL_TRIANGLE_FAN);
+        glBegin(GL_TRIANGLE_FAN);
       end
       else
       begin
-        qglBegin(GL_TRIANGLE_STRIP);
+        glBegin(GL_TRIANGLE_STRIP);
       end;
 
       if (currententity^.flags and (RF_SHELL_RED or RF_SHELL_GREEN or RF_SHELL_BLUE) <> 0) then
@@ -297,8 +297,8 @@ begin
           index_xyz := PIntegerArray(order)[2];
           inc(order, 3);
 
-          qglColor4f(shadelight[0], shadelight[1], shadelight[2], alpha);
-          qglVertex3fv(@s_lerped[index_xyz]);
+          glColor4f(shadelight[0], shadelight[1], shadelight[2], alpha);
+          glVertex3fv(@s_lerped[index_xyz]);
           dec(count);
         until (count = 0);
       end
@@ -306,26 +306,26 @@ begin
       begin
         repeat
           // texture coordinates come from the draw list
-          qglTexCoord2f(PSingleArray(order)[0], PSingleArray(order)[1]);
+          glTexCoord2f(PSingleArray(order)[0], PSingleArray(order)[1]);
           index_xyz := PIntegerArray(order)[2];
           inc(order, 3);
 
           // normals and vertexes come from the frame list
           l := shadedots[verts[index_xyz].lightnormalindex];
 
-          qglColor4f(l * shadelight[0], l * shadelight[1], l * shadelight[2], alpha);
-          qglVertex3fv(@s_lerped[index_xyz]);
+          glColor4f(l * shadelight[0], l * shadelight[1], l * shadelight[2], alpha);
+          glVertex3fv(@s_lerped[index_xyz]);
           dec(count);
         until (count = 0);
       end;
-      qglEnd;
+      glEnd;
     end;
   end;
 
 // if ( currententity->flags & ( RF_SHELL_RED | RF_SHELL_GREEN | RF_SHELL_BLUE ) )
   // PMM - added double damage shell
   if (currententity^.flags and (RF_SHELL_RED or RF_SHELL_GREEN or RF_SHELL_BLUE or RF_SHELL_DOUBLE or RF_SHELL_HALF_DAM) <> 0) then
-    qglEnable(GL_TEXTURE_2D);
+    glEnable(GL_TEXTURE_2D);
 end;
 
 
@@ -344,12 +344,12 @@ var
   frame: daliasframe_p;
 begin
   lheight := currententity^.origin[2] - lightspot[2];
-  frame := Pointer(Cardinal(paliashdr) + paliashdr^.ofs_frames + currententity^.frame * paliashdr^.framesize);
+  frame := Pointer(PtrUInt(paliashdr) + paliashdr^.ofs_frames + currententity^.frame * paliashdr^.framesize);
   verts := @frame.verts;
 
   height := 0;
 
-  order := Pointer(Cardinal(paliashdr) + paliashdr.ofs_glcmds);
+  order := Pointer(PtrUInt(paliashdr) + paliashdr.ofs_glcmds);
 
   height := -lheight + 1.0;
 
@@ -364,10 +364,10 @@ begin
     if (count < 0) then
     begin
       count := -count;
-      qglBegin(GL_TRIANGLE_FAN);
+      glBegin(GL_TRIANGLE_FAN);
     end
     else
-      qglBegin(GL_TRIANGLE_STRIP);
+      glBegin(GL_TRIANGLE_STRIP);
 
     //do
     repeat
@@ -384,7 +384,7 @@ begin
       point[1] := point[1] - shadevector[1] * (point[2] + lheight);
       point[2] := height;
       // commented by ID soft			height -= 0.001;
-      qglVertex3fv(@point);
+      glVertex3fv(@point);
 
       inc(order, 3);
 
@@ -392,7 +392,7 @@ begin
 
       dec(count);
     until (count = 0);
-    qglEnd;
+    glEnd;
   end;
 end;
 
@@ -417,20 +417,18 @@ begin
 
   if ((e^.frame >= paliashdr^.num_frames) or (e^.frame < 0)) then
   begin
-    ri.Con_Printf(PRINT_ALL, 'R_CullAliasModel %s: no such frame %d'#10,
-      currentmodel^.name, e^.frame);
+    RI_Printf(PRINT_ALL, 'R_CullAliasModel %s: no such frame %d'#10, [currentmodel^.name, e^.frame]);
     e^.frame := 0;
   end;
   if ((e^.oldframe >= paliashdr^.num_frames) or (e^.oldframe < 0)) then
   begin
-    ri.Con_Printf(PRINT_ALL, 'R_CullAliasModel %s: no such oldframe %d'#10,
-      currentmodel^.name, e^.oldframe);
+    RI_Printf(PRINT_ALL, 'R_CullAliasModel %s: no such oldframe %d'#10, [currentmodel^.name, e^.oldframe]);
     e^.oldframe := 0;
   end;
 
-  pframe := Pointer(Cardinal(paliashdr) + paliashdr^.ofs_frames + e^.frame * paliashdr^.framesize);
+  pframe := Pointer(PtrUInt(paliashdr) + paliashdr^.ofs_frames + e^.frame * paliashdr^.framesize);
 
-  poldframe := Pointer(Cardinal(paliashdr) + paliashdr^.ofs_frames + e^.oldframe * paliashdr^.framesize);
+  poldframe := Pointer(PtrUInt(paliashdr) + paliashdr^.ofs_frames + e^.oldframe * paliashdr^.framesize);
 
  (*
  ** compute axially aligned mins and maxs
@@ -760,21 +758,21 @@ begin
  // draw all the triangles
  //
   if (currententity^.flags and RF_DEPTHHACK <> 0) then // hack the depth range to prevent view model from poking into walls
-    qglDepthRange(gldepthmin, gldepthmin + 0.3 * (gldepthmax - gldepthmin));
+    glDepthRange(gldepthmin, gldepthmin + 0.3 * (gldepthmax - gldepthmin));
 
   if ((currententity^.flags and RF_WEAPONMODEL <> 0) and (r_lefthand^.value = 1.0)) then
   begin
-    qglMatrixMode(GL_PROJECTION);
-    qglPushMatrix();
-    qglLoadIdentity();
-    qglScalef(-1, 1, 1);
+    glMatrixMode(GL_PROJECTION);
+    glPushMatrix();
+    glLoadIdentity();
+    glScalef(-1, 1, 1);
     MYgluPerspective(r_newrefdef.fov_y, r_newrefdef.width / r_newrefdef.height, 4, 4096);
-    qglMatrixMode(GL_MODELVIEW);
+    glMatrixMode(GL_MODELVIEW);
 
-    qglCullFace(GL_BACK);
+    glCullFace(GL_BACK);
   end;
 
-  qglPushMatrix();
+  glPushMatrix();
   e^.angles[PITCH] := -e^.angles[PITCH]; // sigh.
   R_RotateForEntity(e);
   e^.angles[PITCH] := -e^.angles[PITCH]; // sigh.
@@ -799,27 +797,25 @@ begin
 
  // draw it
 
-  qglShadeModel(GL_SMOOTH);
+  glShadeModel(GL_SMOOTH);
 
   GL_TexEnv(GL_MODULATE);
   if (currententity^.flags and RF_TRANSLUCENT <> 0) then
 
-    qglEnable(GL_BLEND);
+    glEnable(GL_BLEND);
 
 
 
   if ((currententity^.frame >= paliashdr^.num_frames) or (currententity^.frame < 0)) then
   begin
-    ri.Con_Printf(PRINT_ALL, 'R_DrawAliasModel %s: no such frame %d'#10,
-      currentmodel^.name, currententity^.frame);
+    RI_Printf(PRINT_ALL, 'R_DrawAliasModel %s: no such frame %d'#10, [currentmodel^.name, currententity^.frame]);
     currententity^.frame := 0;
     currententity^.oldframe := 0;
   end;
 
   if ((currententity^.oldframe >= paliashdr^.num_frames) or (currententity^.oldframe < 0)) then
   begin
-    ri.Con_Printf(PRINT_ALL, 'R_DrawAliasModel %s: no such oldframe %d'#10,
-      currentmodel^.name, currententity^.oldframe);
+    RI_Printf(PRINT_ALL, 'R_DrawAliasModel %s: no such oldframe %d'#10, [currentmodel^.name, currententity^.oldframe]);
     currententity^.frame := 0;
     currententity^.oldframe := 0;
   end;
@@ -829,54 +825,54 @@ begin
   GL_DrawAliasFrameLerp(paliashdr, currententity^.backlerp);
 
   GL_TexEnv(GL_REPLACE);
-  qglShadeModel(GL_FLAT);
+  glShadeModel(GL_FLAT);
 
-  qglPopMatrix();
+  glPopMatrix();
 
 (*
- qglDisable( GL_CULL_FACE );
- qglPolygonMode( GL_FRONT_AND_BACK, GL_LINE );
- qglDisable( GL_TEXTURE_2D );
- qglBegin( GL_TRIANGLE_STRIP );
+ glDisable( GL_CULL_FACE );
+ glPolygonMode( GL_FRONT_AND_BACK, GL_LINE );
+ glDisable( GL_TEXTURE_2D );
+ glBegin( GL_TRIANGLE_STRIP );
  for  i := 0 to 8 do
  begin
-  qglVertex3fv( bbox[i] );
+  glVertex3fv( bbox[i] );
  end;
- qglEnd();
- qglEnable( GL_TEXTURE_2D );
- qglPolygonMode( GL_FRONT_AND_BACK, GL_FILL );
- qglEnable( GL_CULL_FACE );
+ glEnd();
+ glEnable( GL_TEXTURE_2D );
+ glPolygonMode( GL_FRONT_AND_BACK, GL_FILL );
+ glEnable( GL_CULL_FACE );
 *)
 
   if ((currententity^.flags and RF_WEAPONMODEL <> 0) and (r_lefthand^.value = 1.0)) then
   begin
-    qglMatrixMode(GL_PROJECTION);
-    qglPopMatrix();
-    qglMatrixMode(GL_MODELVIEW);
-    qglCullFace(GL_FRONT);
+    glMatrixMode(GL_PROJECTION);
+    glPopMatrix();
+    glMatrixMode(GL_MODELVIEW);
+    glCullFace(GL_FRONT);
   end;
 
   if (currententity^.flags and RF_TRANSLUCENT <> 0) then
 
-    qglDisable(GL_BLEND);
+    glDisable(GL_BLEND);
 
 
   if (currententity^.flags and RF_DEPTHHACK <> 0) then
-    qglDepthRange(gldepthmin, gldepthmax);
+    glDepthRange(gldepthmin, gldepthmax);
 
   if (gl_shadows^.value <> 0) and (currententity^.flags and (RF_TRANSLUCENT or RF_WEAPONMODEL) = 0) then
   begin
-    qglPushMatrix();
+    glPushMatrix();
     R_RotateForEntity(e);
-    qglDisable(GL_TEXTURE_2D);
-    qglEnable(GL_BLEND);
-    qglColor4f(0, 0, 0, 0.5);
+    glDisable(GL_TEXTURE_2D);
+    glEnable(GL_BLEND);
+    glColor4f(0, 0, 0, 0.5);
     GL_DrawAliasShadow(paliashdr, currententity^.frame);
-    qglEnable(GL_TEXTURE_2D);
-    qglDisable(GL_BLEND);
-    qglPopMatrix();
+    glEnable(GL_TEXTURE_2D);
+    glDisable(GL_BLEND);
+    glPopMatrix();
   end;
-  qglColor4f(1, 1, 1, 1);
+  glColor4f(1, 1, 1, 1);
 end;
 
 end.

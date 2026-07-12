@@ -12,6 +12,7 @@
 
 - [Overview](#overview)
 - [Frontend Options](#frontend-options)
+- [Mobile Builds (iOS / Android)](#-mobile-builds-ios--android)
 - [Backend (PHP 8.2 + MySQL)](#backend-php-82--mysql)
 - [Integration Guide](#integration-guide)
 - [Quick Start](#quick-start)
@@ -40,6 +41,10 @@
 | Statistics | Server & user analytics | ✅ Working |
 | Dice System | 2D6 & 3D6 mechanics | ✅ Complete |
 | VRAM Optimization | 256MB budget system | ✅ Complete |
+| Mobile Client (iOS) | Free Pascal + SDL2 | ✅ Builds & runs (Simulator verified) |
+| Mobile Client (Android) | Free Pascal + SDL2 + Gradle | 🚧 Scaffolded, blocked on toolchain |
+| Card Catalog Downloader | Background HTTP manifest + art cache | ✅ Complete |
+| Platform Sign-In | Game Center / Play Games | ✅ iOS bridge built; 🚧 Android untested |
 
 ---
 
@@ -85,7 +90,7 @@ The game now supports **two rendering backends**:
 #### ✅ Ekron CCG (DirectX 10 Version) **NEW!**
 - Full DirectX 10 hardware acceleration
 - Memory-optimized for 256MB VRAM
-- BC1/DXT1 texture compression (4:1 ratio)
+- BC3/DXT5 texture compression (2:1 ratio, keeps alpha for glow/transparency)
 - Three quality levels (Low/Medium/High)
 - LRU texture cache with automatic eviction
 - Glow effects for selected cards
@@ -138,12 +143,12 @@ fpc -MObjFPC -Scghi -O3 -CX -XX -Xs ^
 
 **DirectX 10 Features:**
 - ✅ 256MB VRAM budget enforcement
-- ✅ BC1/DXT1 texture compression (0.5 bytes/pixel)
+- ✅ BC3/DXT5 texture compression (1 byte/pixel, keeps alpha)
 - ✅ LRU cache with automatic eviction
 - ✅ Three quality tiers based on rarity
 - ✅ Shader Model 4.0 with multiple techniques
 - ✅ Real-time memory monitoring
-- ✅ Typical usage: ~10MB for 100 cards
+- ✅ Typical usage: ~16MB for 100 cards
 
 ### Frontend Features
 
@@ -164,7 +169,7 @@ fpc -MObjFPC -Scghi -O3 -CX -XX -Xs ^
 - 🚧 Combat system
 - 🚧 Card abilities
 - 🚧 Sound effects
-- 🚧 Mobile builds (iOS/Android)
+- 🚧 Android build (Gradle scaffolding done, native `.so` compile blocked - see [Mobile Builds](#-mobile-builds-ios--android))
 
 ---
 
@@ -251,11 +256,11 @@ const
 
 Quality is automatically assigned based on card rarity:
 
-| Quality | Resolution | Size (BC1) | Usage |
+| Quality | Resolution | Size (BC3) | Usage |
 |---------|-----------|------------|-------|
-| Low | 128x192 | ~12KB | Common cards, UI |
-| Medium | 256x384 | ~48KB | Uncommon cards |
-| High | 512x768 | ~192KB | Rare/Legendary cards |
+| Low | 128x192 | ~24KB | Common cards, UI |
+| Medium | 256x384 | ~96KB | Uncommon cards |
+| High | 512x768 | ~384KB | Rare/Legendary cards |
 
 ### Memory Usage Example
 
@@ -263,13 +268,13 @@ For 100 cards loaded:
 
 | Component | Memory | Details |
 |-----------|--------|---------|
-| Common cards (50) | 0.6 MB | 128x192, BC1 |
-| Uncommon cards (30) | 1.4 MB | 256x384, BC1 |
-| Rare cards (15) | 2.8 MB | 512x768, BC1 |
-| Legendary cards (5) | 0.9 MB | 512x768, BC1 |
+| Common cards (50) | 1.2 MB | 128x192, BC3 |
+| Uncommon cards (30) | 2.8 MB | 256x384, BC3 |
+| Rare cards (15) | 5.6 MB | 512x768, BC3 |
+| Legendary cards (5) | 1.9 MB | 512x768, BC3 |
 | Render targets | 4.0 MB | 1280x720 RGBA8 + depth |
 | Shaders | 0.1 MB | Compiled bytecode |
-| **Total** | **~10 MB** | **96% budget free!** |
+| **Total** | **~16 MB** | **94% budget free!** |
 
 ### LRU Cache System
 
@@ -312,211 +317,242 @@ type
 
 ---
 
+## 📱 Mobile Builds (iOS / Android)
+
+The SDL2 client (`projects/ccg_sdl.lpr`) now targets iOS and Android as well as
+desktop. Two systems power both platforms:
+
+- **Card catalog downloader** (`projects/cardcatalog.pas`) pulls a JSON card
+  manifest and art from the backend on a background thread and caches images
+  locally in `assets/cards_cache/`, so card updates don't need an app store
+  release. If the network or backend isn't reachable it just falls back to a
+  built-in default card set, so the game always launches either way.
+- **Platform sign-in** (`projects/platformauth.pas` plus
+  `platformauth_ios.inc`/`platformauth_android.inc`) authenticates through
+  Apple Game Center or Google Play Games and logs into the same backend
+  account system as manual email/password login
+  (`TGameDB.LoginOrRegisterByPlatformId` in `unit_db.pas`), creating an
+  account automatically on first sign-in.
+
+### iOS
+
+```bash
+# Device build (needs a real Apple Developer signing identity - see
+# CODE_SIGN_IDENTITY in the script)
+./build_ios_macos.sh
+
+# Simulator build (ad-hoc signed, boots/installs/launches automatically)
+./build_ios_simulator.sh
+```
+
+Both scripts compile the whole app - the MySQL client, the card catalog
+downloader, and the Game Center bridge - and link it against real
+SDL2/SDL2_image/SDL2_ttf static libraries built from upstream source for iOS
+(`ios-libs/aarch64` for device, `ios-libs/aarch64-sim` for Simulator; see each
+build script for the CMake invocations). The Game Center bridge itself needs a
+small Objective-C shim (`platformauth_ios_shim.m`) because
+`GKLocalPlayer.authenticateHandler` takes a block, and FPC's block support
+isn't something to lean on for that.
+
+The Simulator build has been run end to end: the app boots through
+`SDL_UIKitRunApp`, SDL initializes, and the sign-in screen renders. The device
+build compiles and links the same way but hasn't been installed on real
+hardware yet, since that needs your own signing certificate.
+
+A couple of things worth knowing if you're touching this build: FPC's
+`-Tios`/`-Tiphonesim` are real, separate OS targets from `-Tdarwin` even
+though all three are "arm64 Apple" - using `-Tdarwin` instead tags the object
+code as macOS and it won't link against iOS frameworks. And the vendored
+`tools/SDL2-for-Pascal` binding's iOS/UIKit support was incomplete upstream
+(it unconditionally pulled in the macOS-only Cocoa binding, among other
+gaps), patched directly in `sdl2.pas`/`sdlsyswm.inc`.
+
+### Android
+
+`android/` is a standard Gradle project - `MainActivity.kt` extends SDL's
+`SDLActivity`, wraps `PlayGames.getGamesSignInClient` sign-in, and bridges to
+the native library over JNI - replacing the old hand-rolled
+`aapt`/`zip`/`apksigner` packaging in `build_android.sh`, which never
+actually produced a launchable APK (it declared a launcher activity but
+compiled no Java). `ccg_sdl.lpr` builds as a shared library exporting
+`SDL_main` on Android, matching what SDL's Java glue expects to load.
+
+It's not buildable here yet, though: there's no prebuilt FPC RTL for
+`-Tandroid`, and bootstrapping an Android cross-compiler from source hits an
+unrelated NDK/linker incompatibility (see the comments in
+`build_android.sh`). The Gradle/Kotlin side and the JNI bridge
+(`platformauth_android.inc`) are written, but treat them as unverified until
+that toolchain gap is fixed and a real build actually runs. Real sign-in also
+needs the official SDL2 Android Java sources vendored in (not included - see
+`android/README.md`) and a Play Games Services app ID from Google Play
+Console.
+
+---
+
 ## 🔧 Backend (PHP 8.2 + MySQL)
 
-### What the Backend Adds
+`web/` is a separate, standalone application from the Pascal/SDL2 game -
+it doesn't share a schema or an auth path with it (see
+[`unit_db.pas`'s `TGameDB`](projects/unit_db.pas) for what the actual game
+client talks to). It's a small hand-rolled PHP 8.2 app: a JSON API
+(`public/index.php`, no framework, a ~30-line regex router in
+`src/Router.php`) plus a set of server-independent static HTML pages under
+`public/` that call that API with `fetch()` and a JWT stashed in
+`localStorage` - there's no templating engine or build step for PHP, only
+for the CSS (see Styling below).
 
-The backend API provides all the **online features** that were missing from the original desktop game:
+### What's in `web/`
 
-| Feature | Original | Backend |
-|---------|----------|---------|
-| Multiplayer | ❌ Not implemented | ✅ API ready |
-| Leaderboards | ❌ Not implemented | ✅ 3-tier system |
-| User Profiles | ❌ Stub only | ✅ Complete |
-| Authentication | ❌ LoginManager stub | ✅ JWT + 2FA |
-| Statistics | ❌ Not tracked | ✅ Full analytics |
+| Area | Status |
+|------|--------|
+| Accounts (register/login/2FA/password reset) | ✅ Complete, with brute-force lockout |
+| Profiles (avatar, bio, XP/level, win/loss stats) | ✅ Complete |
+| Leaderboards (global/weekly/monthly) | ✅ Complete |
+| Forums (categories → threads → posts, likes, moderation) | ✅ Complete |
+| Resource database (community submissions, image upload, approval workflow) | ✅ Complete |
+| Match/game-result submission from the Pascal client | ❌ Not built - no `/api/game/*` routes exist yet |
 
-### Backend Architecture
+### Directory Structure
 
 ```
-ekrongame/                    # PHP Backend
+web/
 ├── config/
-│   ├── database.php         # PDO MySQL connection
-│   └── jwt.php              # JWT configuration
-├── src/
-│   ├── Models/              # User, Profile, Leaderboard, Stats
-│   ├── Controllers/         # Auth, Profile, Game, Leaderboard
-│   ├── Middleware/          # CORS, Auth, CSRF
-│   ├── Services/            # JWT, Email, Password
-│   └── Router.php
-├── public/
-│   ├── index.php           # Entry point
-│   ├── .htaccess           # URL rewriting
-│   └── uploads/avatars/    # User avatars
+│   └── database.php          # PDO MySQL connection singleton
 ├── database/
-│   └── schema.sql          # MySQL schema
+│   └── schema.sql            # MySQL schema (database `ekron_game`) + migration notes at the bottom
+├── fail2ban/                 # Deliverable fail2ban filter/jail config (not installed anywhere - see fail2ban/README.md)
+├── src/
+│   ├── Models/                # User, UserProfile, Leaderboard, LoginFailure,
+│   │                           # ForumCategory/ForumThread/ForumPost,
+│   │                           # ResourceCategory/Resource/ResourceComment
+│   ├── Controllers/            # Auth, Profile, Leaderboard, Statistics, Csrf,
+│   │                           # ForumCategory/ForumThread/ForumPost,
+│   │                           # ResourceCategory/Resource/ResourceComment
+│   ├── Middleware/              # CorsMiddleware, AuthMiddleware (JWT), CsrfMiddleware
+│   ├── Services/                 # JWTService, EmailService, PasswordService, SecurityLogger
+│   └── Router.php
+├── src-css/
+│   └── input.css              # Tailwind v4 source (design tokens + a small @layer components set)
+├── public/
+│   ├── index.php               # JSON API entry point - every route is under /api/...
+│   ├── index.html               # Static landing page Apache prefers over index.php for "/" - redirects to dashboard/login
+│   ├── login.php, dashboard.php, profile.php, play.php   # Auth-required-ish pages
+│   ├── forums.php, forum-category.php, forum-thread.php   # Forum pages
+│   ├── resources.php, resource-category.php, resource.php, resource-submit.php  # Resource database pages
+│   ├── css/app.css             # Compiled Tailwind output (committed - no build step on deploy)
+│   ├── uploads/{avatars,resources}/
+│   └── .htaccess                # Rewrites to index.php only when the request isn't an existing file
+├── logs/                       # auth.log (gitignored) - failed login/2FA attempts, for fail2ban
+├── package.json                 # Tailwind CLI build (`npm run build` / `npm run watch`)
 ├── composer.json
-└── .env
+└── .env                        # gitignored; DB/JWT/SMTP config
 ```
 
-### Install Backend (MAMP Pro on macOS)
+### Setting Up `web/` Locally
 
-#### 1. Setup Project
+This repo already has a MAMP Pro host wired up for it
+(`ekron-game.local`, HTTPS, `DocumentRoot` pointing straight at
+`web/public`) - if that's already configured on your machine, you just
+need dependencies and the schema:
 
 ```bash
-cd ~/Sites
-mkdir ekrongame
-cd ekrongame
-
-# Create structure
-mkdir -p config src/{Models,Controllers,Middleware,Services} 
-mkdir -p public/uploads/avatars database
-touch .env composer.json
+cd web
+composer install       # PHP deps (firebase/php-jwt, phpmailer, vlucas/phpdotenv)
+npm install             # Tailwind CLI (dev-only, doesn't touch the PHP side)
+npm run build           # compiles src-css/input.css -> public/css/app.css
 ```
 
-#### 2. Install Dependencies
+Apply `database/schema.sql` to a MySQL database named `ekron_game` (fresh
+install), or run just the `ALTER`/`CREATE TABLE` statements documented in
+its migration notes at the bottom if the database already exists from
+before a given feature landed. Then visit `https://ekron-game.local/` -
+it redirects to `/login.php` (or `/dashboard.php` if already logged in).
 
-Create `composer.json`:
-```json
-{
-    "require": {
-        "php": ">=8.2",
-        "firebase/php-jwt": "^6.0",
-        "phpmailer/phpmailer": "^6.8",
-        "vlucas/phpdotenv": "^5.5"
-    },
-    "autoload": {
-        "psr-4": {"App\\": "src/"}
-    }
-}
-```
+If you're setting this host up for the first time instead, MAMP Pro's
+"Add Host" needs `Document root` pointed at `web/public` and PHP 8.2.x
+selected; `.env` needs `DB_HOST`/`DB_NAME`/`DB_USER`/`DB_PASS`,
+`JWT_SECRET`/`JWT_EXPIRY`, `SMTP_*` (2FA/password-reset emails go through
+these - leave placeholder values and features still work, you just won't
+receive the actual emails), and `APP_URL` matching whatever host you set
+up.
 
 ```bash
-composer install
+curl -k https://ekron-game.local/api/health
+# {"status":"ok","timestamp":...,"php_version":"8.2.0"}
 ```
 
-#### 3. Configure Environment
+### API Endpoints
 
-Create `.env`:
-```env
-DB_HOST=localhost
-DB_PORT=8889
-DB_NAME=ekron_game
-DB_USER=root
-DB_PASS=root
+```
+POST   /api/auth/register
+POST   /api/auth/login                        - sends a 2FA code if enabled; locks out after 3 failed password or 2FA attempts / 15 min
+POST   /api/auth/recover
+POST   /api/auth/reset-password
 
-JWT_SECRET=your_secret_key_change_in_production
-JWT_EXPIRY=86400
+GET    /api/csrf/token                        - requires auth
 
-SMTP_HOST=smtp.gmail.com
-SMTP_PORT=587
-SMTP_USER=your-email@gmail.com
-SMTP_PASS=your-app-password
-SMTP_FROM=noreply@ekrongame.com
+GET    /api/profile/me                        - requires auth
+GET    /api/profile/{username}
+PUT    /api/profile                           - requires auth + CSRF
+POST   /api/profile/avatar                    - requires auth + CSRF
 
-APP_URL=http://ekrongame.local
+GET    /api/leaderboard/{global|weekly|monthly}?limit=N
+
+GET    /api/statistics
+
+GET    /api/forum/categories
+GET    /api/forum/categories/{id}/threads
+POST   /api/forum/categories/{id}/threads     - requires auth + CSRF
+GET    /api/forum/threads/{id}
+GET    /api/forum/threads/{id}/posts
+POST   /api/forum/threads/{id}/posts          - requires auth + CSRF
+POST   /api/forum/threads/{id}/pin            - moderator/admin only
+POST   /api/forum/threads/{id}/lock           - moderator/admin only
+DELETE /api/forum/threads/{id}                - owner or moderator/admin
+POST   /api/forum/posts/{id}/like             - requires auth + CSRF
+DELETE /api/forum/posts/{id}                  - owner or moderator/admin
+
+GET    /api/resources/categories
+GET    /api/resources/categories/{id}/items
+POST   /api/resources/categories/{id}/items   - requires auth + CSRF; multipart image upload, content-sniffed (jpeg/png/gif/webp only, 5MB cap)
+GET    /api/resources/{id}
+DELETE /api/resources/{id}                    - owner or moderator/admin
+POST   /api/resources/{id}/approve            - moderator/admin only
+POST   /api/resources/{id}/reject             - moderator/admin only
+POST   /api/resources/{id}/like               - requires auth + CSRF
+GET    /api/resources/{id}/comments
+POST   /api/resources/{id}/comments           - requires auth + CSRF
+DELETE /api/resource-comments/{id}            - owner or moderator/admin
 ```
 
-#### 4. Setup MySQL Database
+### Security
 
-```bash
-# Open MAMP Pro → Start Servers
-# Access MySQL
-/Applications/MAMP/Library/bin/mysql -u root -proot
+- Argon2ID password hashing, JWT auth (`Authorization: Bearer` header, not
+  cookies), single-use CSRF tokens for every mutating request
+- 2FA via emailed 6-digit codes
+- **Brute-force lockout**: `AuthController` blocks further password or 2FA
+  attempts for an email after 3 failures in 15 minutes - checked before
+  the account is even looked up, so it can't be used to enumerate
+  registered emails, and covers both verifying a 2FA code and requesting
+  a fresh one (otherwise a locked-out guesser could just ask for a new
+  code for three more free guesses)
+- Every rejected attempt is logged to `web/logs/auth.log`
+  (`App\Services\SecurityLogger`) in a format `web/fail2ban/`'s filter
+  matches, so a real deployment can additionally ban the source IP at the
+  firewall - see `web/fail2ban/README.md` for install steps (not active
+  anywhere by default, including on the dev machine this was built on)
+- Resource image uploads are validated by actual file content
+  (`finfo`/`getimagesize`), never the client-supplied extension/MIME, and
+  stored under a randomly generated filename
 
-# Create database
-CREATE DATABASE ekron_game CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-```
+### Styling
 
-Import the schema (see [database/schema.sql](docs/backend-schema.md))
-
-#### 5. Configure MAMP Pro
-
-1. Open MAMP Pro
-2. Add new host:
-   - Host: `ekrongame.local`
-   - Document root: `/Users/YOUR_USERNAME/Sites/ekrongame/public`
-   - PHP: 8.2.x
-3. Save and restart servers
-
-#### 6. Update Hosts File
-
-```bash
-sudo nano /etc/hosts
-# Add: 127.0.0.1 ekrongame.local
-```
-
-#### 7. Test Installation
-
-```bash
-curl http://ekrongame.local/api/health
-# Should return: {"status":"ok","timestamp":...}
-
-# Register test user
-curl -X POST http://ekrongame.local/api/auth/register \
-  -H "Content-Type: application/json" \
-  -d '{"email":"test@example.com","password":"Test123","username":"testuser"}'
-```
-
-### Backend API Endpoints
-
-#### Authentication
-```
-POST /api/auth/register          - Register new user
-POST /api/auth/login             - Login (sends 2FA code if enabled)
-POST /api/auth/recover           - Request password reset
-POST /api/auth/reset-password    - Reset password with token
-```
-
-#### Security
-```
-GET  /api/csrf/token             - Get CSRF token (requires auth)
-```
-
-#### Profiles
-```
-GET  /api/profile/{username}     - Get user profile
-PUT  /api/profile                - Update profile (requires CSRF)
-POST /api/profile/avatar         - Upload avatar (requires CSRF)
-```
-
-#### Leaderboards
-```
-GET  /api/leaderboard/global?limit=100   - Global rankings
-GET  /api/leaderboard/weekly?limit=50    - Weekly rankings
-GET  /api/leaderboard/monthly?limit=50   - Monthly rankings
-```
-
-#### Game Integration
-```
-POST /api/game/submit            - Submit match results (requires CSRF)
-GET  /api/game/history           - Get match history
-```
-
-#### Statistics
-```
-GET  /api/statistics             - Server statistics & daily metrics
-```
-
-### Backend Features
-
-**Security:**
-- ✅ Argon2ID password hashing
-- ✅ JWT authentication
-- ✅ 2FA via email (6-digit codes)
-- ✅ CSRF protection (single-use tokens)
-- ✅ CORS support
-- ✅ SQL injection protection
-
-**User System:**
-- ✅ Registration with email verification
-- ✅ Password recovery
-- ✅ User profiles with avatars
-- ✅ Experience & leveling (Level = √(XP/100) + 1)
-- ✅ Win/loss tracking
-- ✅ Win streaks
-
-**Progression:**
-- ✅ 9 achievements
-- ✅ XP rewards (+100 win, +25 loss)
-- ✅ Automatic level calculation
-- ✅ Stats tracking
-
-**Leaderboards:**
-- ✅ Global (all-time by XP)
-- ✅ Weekly (current week)
-- ✅ Monthly (current month)
-- ✅ Automatic ranking updates
+All pages use Tailwind CSS (v4, CSS-first config - no `tailwind.config.js`,
+see `src-css/input.css`'s `@theme`/`@source`/`@layer components` blocks)
+compiled to a single `public/css/app.css` that every page links. There's
+no npm build step on deploy - `app.css` is committed, so `npm run build`
+only needs to run again when `src-css/input.css` or a page's Tailwind
+classes change; `npm run watch` for local iteration.
 
 ---
 
@@ -736,8 +772,15 @@ curl http://ekrongame.local/api/health
 - ✅ Combat mechanics with variance
 - ✅ Critical hits and blocks
 - ✅ **256MB VRAM budget enforcement**
-- ✅ **BC1/DXT1 texture compression**
+- ✅ **BC3/DXT5 texture compression**
 - ✅ **LRU cache with automatic eviction**
+
+**Mobile:**
+- ✅ iOS build compiles, links, and runs (verified in Simulator)
+- ✅ Card catalog downloader with offline fallback (`cardcatalog.pas`)
+- ✅ Game Center sign-in bridge (compiles & links against real frameworks)
+- ✅ Backend schema supports platform-identity accounts (`projects/schema.sql`)
+- 🚧 Android Gradle project + Play Games sign-in scaffolded, not yet compiled here
 
 **Backend:**
 - ✅ Complete REST API
@@ -747,6 +790,8 @@ curl http://ekrongame.local/api/health
 - ✅ Statistics tracking
 - ✅ CSRF protection
 - ✅ Working on MAMP Pro
+- ✅ MySQL schema for `unit_db.pas` (`projects/schema.sql`) verified end-to-end
+  against a live local MySQL server (register/login/platform-login all tested)
 
 ### 🚧 In Progress
 
@@ -755,11 +800,11 @@ curl http://ekrongame.local/api/health
 - 🚧 Card abilities using dice checks
 - 🚧 Frontend-backend integration testing
 - 🚧 Solitaire game completion
+- 🚧 Android native build (blocked on FPC `-Tandroid` RTL/NDK toolchain gap)
 
 ### ❌ Not Implemented
 
 - ❌ Real-time multiplayer (WebSockets)
-- ❌ Mobile builds (iOS/Android)
 - ❌ Sound effects & music
 - ❌ Card animations
 - ❌ Tournament system
@@ -991,9 +1036,31 @@ ekron_ccg/
 │   └── card_shader.fx               # DirectX 10 card shaders
 │
 ├── projects/                         # Project files
-│   ├── ccg_sdl.lpr                  # SDL2 version
+│   ├── ccg_sdl.lpr                  # SDL2 version (program on desktop,
+│   │                                #   library exporting SDL_main on
+│   │                                #   iOS/Android)
 │   ├── blackjack.lpr                # Blackjack LCL
-│   └── solitaire.lpr                # Solitaire (WIP)
+│   ├── solitaire.lpr                # Solitaire (WIP)
+│   ├── unit_db.pas                  # MySQL auth (manual + platform login)
+│   ├── schema.sql                   # MySQL schema for unit_db.pas
+│   ├── cardcatalog.pas              # Card manifest downloader (NEW!)
+│   ├── platformauth.pas             # Game Center / Play Games interface (NEW!)
+│   ├── platformauth_ios.inc         # iOS Game Center bridge (NEW!)
+│   ├── platformauth_ios_shim.m      # Objective-C shim for the block-based
+│   │                                #   GKLocalPlayer API (NEW!)
+│   └── platformauth_android.inc     # Android Play Games JNI bridge (NEW!)
+│
+├── ios-libs/                          # SDL2/SDL2_image/SDL2_ttf static
+│   ├── aarch64/                      # libs built from upstream source for
+│   ├── aarch64-sim/                  # iOS device and Simulator (NEW!)
+│   └── include/SDL2/
+│
+├── android/                           # Gradle project for the Android
+│   ├── app/                          # build (NEW! - see its README.md for
+│   └── ...                           # what's missing before it builds)
+│
+├── build_ios_macos.sh               # iOS device build script (NEW!)
+├── build_ios_simulator.sh           # iOS Simulator build + launch (NEW!)
 │
 ├── EkronCCG.lpr                     # DirectX 10 main program (NEW!)
 ├── EkronCCG.lpi                     # Lazarus project file (NEW!)
@@ -1143,13 +1210,13 @@ end;
 - **Color space**: sRGB
 
 #### For DirectX 10 (Optimized)
-- **Format**: PNG (will be compressed to BC1/DXT1)
+- **Format**: PNG with transparency (will be compressed to BC3/DXT5)
 - **Resolutions** (based on rarity):
-  - Common: 128x192 → ~12KB (BC1)
-  - Uncommon: 256x384 → ~48KB (BC1)
-  - Rare: 512x768 → ~192KB (BC1)
+  - Common: 128x192 → ~24KB (BC3)
+  - Uncommon: 256x384 → ~96KB (BC3)
+  - Rare: 512x768 → ~384KB (BC3)
 - **Color space**: sRGB
-- **Note**: Alpha channel not used in BC1; use BC3 if transparency needed
+- **Note**: BC3 keeps the alpha channel, unlike BC1 - use it for glow effects, transparency, or any card art that isn't fully opaque
 
 ### Preparing Assets for DirectX 10
 
@@ -1182,10 +1249,10 @@ function EstimateMemoryUsage(
 ): Integer;
 begin
   Result := 
-    (CommonCards * 12 * 1024) +      // 12KB each
-    (UncommonCards * 48 * 1024) +    // 48KB each
-    (RareCards * 192 * 1024) +       // 192KB each
-    (LegendaryCards * 192 * 1024);   // 192KB each
+    (CommonCards * 24 * 1024) +      // 24KB each (BC3)
+    (UncommonCards * 96 * 1024) +    // 96KB each (BC3)
+    (RareCards * 384 * 1024) +       // 384KB each (BC3)
+    (LegendaryCards * 384 * 1024);   // 384KB each (BC3)
 end;
 
 // Example: 100 card deck
@@ -1200,7 +1267,7 @@ begin
   );
   
   WriteLn('Estimated VRAM: ', totalMemory div (1024*1024), ' MB');
-  // Output: Estimated VRAM: 5 MB (plenty of room!)
+  // Output: Estimated VRAM: 11 MB (plenty of room!)
 end;
 ```
 
@@ -1217,7 +1284,7 @@ end;
 - ⚠️ Windows-only (no cross-platform support)
 - ⚠️ Requires DirectX 10 capable GPU
 - ⚠️ d3dx10.dll dependency (legacy library)
-- ℹ️ BC1 compression doesn't support alpha transparency (use BC3 if needed)
+- ℹ️ BC3 uses twice the VRAM of BC1 per texture (still well within the 256MB budget) in exchange for alpha support
 
 ### Backend
 - ⚠️ Email 2FA requires SMTP configuration
@@ -1235,10 +1302,16 @@ end;
 - [ ] Frontend-backend integration testing
 - [ ] Sound effects and music
 - [ ] Animated dice roller (visual feedback)
+- [ ] Resolve Android `-Tandroid` toolchain gap and get a real APK building
+- [ ] Wire Game Center's sign-in UI to SDL's root view controller (currently
+      reports "sign-in UI required" instead of presenting it)
+- [ ] Real device testing for the iOS build (Simulator-verified only so far)
+- [ ] Stand up the `/api/cards/manifest` backend endpoint that
+      `cardcatalog.pas` already expects
 
 ### Medium Term (Q2 2026)
 - [ ] DirectX 11 upgrade (compute shaders, tessellation)
-- [ ] Mobile builds (iOS/Android via SDL2)
+- [ ] Play Games Services app setup in Google Play Console (real Android sign-in)
 - [ ] Card animations and effects
 - [ ] Tournament system
 - [ ] WebSocket multiplayer support
@@ -1478,9 +1551,9 @@ We welcome contributions! Here's how:
 
 ---
 
-**Last Updated:** January 2026  
+**Last Updated:** July 2026  
 **Status:** Active Development  
-**Version:** 0.7.0 Alpha  
+**Version:** 0.8.0 Alpha  
 
 **⭐ Star this repo if you find it useful!**  
 **🎮 Happy Gaming!** 🎲🃏

@@ -237,7 +237,7 @@ begin
   LoadInfo.BindFlags := D3D10_BIND_SHADER_RESOURCE;
   LoadInfo.CpuAccessFlags := 0;
   LoadInfo.MiscFlags := 0;
-  LoadInfo.Format := DXGI_FORMAT_BC1_UNORM; // DXT1 compression
+  LoadInfo.Format := DXGI_FORMAT_BC3_UNORM; // DXT5 compression (adds alpha)
   LoadInfo.Filter := D3DX10_FILTER_TRIANGLE;
   LoadInfo.MipFilter := D3DX10_FILTER_LINEAR;
   LoadInfo.pSrcInfo := nil;
@@ -248,8 +248,8 @@ begin
     @FTexture, nil)) then
   begin
     // Calculate approximate memory usage
-    // BC1 (DXT1) uses 0.5 bytes per pixel
-    FMemoryUsed := (LoadInfo.Width * LoadInfo.Height) div 2;
+    // BC3 (DXT5) uses 1 byte per pixel
+    FMemoryUsed := LoadInfo.Width * LoadInfo.Height;
     FIsLoaded := True;
     FLastUsedTime := Now;
     Result := True;
@@ -348,13 +348,13 @@ begin
   // Create new texture
   Texture := TCardTexture.Create(FDevice, AFilename, AQuality);
 
-  // Estimate memory requirement
+  // Estimate memory requirement (BC3 - 1 byte/pixel)
   case AQuality of
-    tqLow: EstimatedSize := (128 * 192) div 2;    // 12KB
-    tqMedium: EstimatedSize := (256 * 384) div 2; // 48KB
-    tqHigh: EstimatedSize := (512 * 768) div 2;   // 192KB
+    tqLow: EstimatedSize := 128 * 192;    // 24KB
+    tqMedium: EstimatedSize := 256 * 384; // 96KB
+    tqHigh: EstimatedSize := 512 * 768;   // 384KB
   else
-    EstimatedSize := (256 * 384) div 2;
+    EstimatedSize := 256 * 384;
   end;
 
   // Ensure we have enough memory
