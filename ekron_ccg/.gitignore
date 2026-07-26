@@ -7,3 +7,5 @@ web/vendor
 projects/config.ini
 projects/build-iphonesim
 web/cache
+web/.env
+projects/assets.pk4
