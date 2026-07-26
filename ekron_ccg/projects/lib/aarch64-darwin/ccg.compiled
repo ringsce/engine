@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<CONFIG>
-  <Compiler Value="/usr/local/bin/fpc" Date="1738532124"/>
-  <Params Value="-MObjFPC -Scghi -O1 -gw2 -gl -k-weak_framework -kAppKit -k-weak_framework -kUserNotifications -l -vewnhibq -Fi/Users/pedro/Projects/engine/ekron_ccg/projects/lib/aarch64-darwin -Fu/Users/pedro/Projects/engine/ekron_ccg/projects/ -Fu/Applications/lazarus/lcl/units/aarch64-darwin/cocoa -Fu/Applications/lazarus/lcl/units/aarch64-darwin -Fu/Applications/lazarus/components/freetype/lib/aarch64-darwin -Fu/Applications/lazarus/components/lazutils/lib/aarch64-darwin -Fu/Applications/lazarus/packager/units/aarch64-darwin -FU/Users/pedro/Projects/engine/ekron_ccg/projects/lib/aarch64-darwin/ -FE/Users/pedro/Projects/engine/ekron_ccg/projects/ -o/Users/pedro/Projects/engine/ekron_ccg/projects/ccg -dLCL -dLCLcocoa -Fu/Users/pedro/Projects/engine/ekron_ccg/tools/SDL2-for-Pascal/units -Fl/opt/homebrew/lib -k-ld_classic -dNO_SDL_RENDERER ccg.lpr"/>
-</CONFIG>

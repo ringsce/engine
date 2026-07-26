@@ -97,6 +97,12 @@
         <UsageCount Value="20"/>
       </Unit>
       <Unit>
+        <Filename Value="pk4archive.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="PK4Archive"/>
+        <UsageCount Value="20"/>
+      </Unit>
+      <Unit>
         <Filename Value="ccg.pas"/>
         <ComponentName Value="frmBlackjack"/>
         <HasResources Value="True"/>
@@ -104,7 +110,6 @@
         <EditorIndex Value="-1"/>
         <CursorPos X="79" Y="9"/>
         <UsageCount Value="261"/>
-        <LoadedDesigner Value="True"/>
       </Unit>
       <Unit>
         <Filename Value="gamerules.pas"/>

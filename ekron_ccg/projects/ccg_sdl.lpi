@@ -93,12 +93,13 @@
       </Debugging>
     </Linking>
     <Other>
-      <CustomOptions Value="-Fu/Users/pedro/Projects/ekron_ccg/tools/SDL2-for-Pascal/units
--Fu/Users/pedro/Projects/ekron_ccg/tools/SDL3-for-Pascal/units
+      <CustomOptions Value="-Fu/Users/pedro/Projects/engine/ekron_ccg/tools/SDL2-for-Pascal/units
+-Fu/Users/pedro/Projects/engine/ekron_ccg/tools/SDL3-for-Pascal/units
 -Fu~/fpcupdeluxe/lazarus/lcl/units/aarch64-darwin
 -Fu~/fpcupdeluxe/lazarus/lcl/units/aarch64-darwin/cocoa
 -Fl/opt/homebrew/lib
 -Fu$(LazarusDir)/fpc/$(FPCVer)/units/$(FPCTarget)/fcl-hash
+-k-lSDL2_image
 -WM11.0"/>
     </Other>
   </CompilerOptions>

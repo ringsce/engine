@@ -1,2 +1,0 @@
-Target dependency graph (1 target)
-Target 'Ekron CCG' in project 'Ekron CCG' (no dependencies)
