@@ -1,11 +1,4 @@
 .DS_Store
-.claude
 node_modules
 web/node_modules
-web/logs
-web/vendor
-projects/config.ini
-projects/build-iphonesim
-web/cache
-web/.env
-projects/assets.pk4
+
