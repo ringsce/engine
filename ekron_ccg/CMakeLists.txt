@@ -229,7 +229,7 @@ if(APPLE)
     endif()
 endif()
  
-# Android - currently blocked (see CLAUDE.md): this repo's FPC toolchain has
+# Android - currently blocked : this repo's FPC toolchain has
 # no prebuilt RTL for -Tandroid, and bootstrapping one from source fails on
 # an NDK/linker incompatibility. Wraps build_android.sh (which documents and
 # hits that failure) rather than a generic cross-compile call that would
